@@ -35,3 +35,4 @@ repository 集成测试（临时 SQLite 文件）：CRUD、退款单幂等、状
   - 独立 review（medium）：7 项（排序稳定性、nil slice→null、go.mod tidy、订单号大小写、数字商品查询、LIKE 通配符转义、死分支），全部修复并补测试。
   - low 复审：无发现。
   - 按用户指示 stacked 推进，等待全部 ticket 完成后统一人工审查与 merge。
+- GitHub: issue #3, PR #11

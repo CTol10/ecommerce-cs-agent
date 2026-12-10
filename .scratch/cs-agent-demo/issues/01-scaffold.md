@@ -30,3 +30,4 @@
   - 独立 review：medium 审查发现 1 important + 7 nit，已修复或记录；low 复审无发现。
   - 环境备注：Go 1.27.4 已全局安装；`E:\.svn` 已移至 `C:\Users\TJ2202\svn-backup-E-root-2022`，修复 Go 多重 VCS 报错。
   - 尚未合并，等待人工审批。
+- GitHub: issue #1, PR #9

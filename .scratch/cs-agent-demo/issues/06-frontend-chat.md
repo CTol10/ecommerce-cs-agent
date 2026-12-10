@@ -34,3 +34,4 @@
   - 验收：`npm run build`、`npm run lint` 通过（无警告）；本地同时启动后端与 Vite 后，经 `:5173/api` 代理验证顾客加载、建会话、SSE 商品查询回复。
   - 独立 review（medium）：1 important（无 `done` 事件被当作成功）+ 8 nit，除 CLAUDE.md（用户未提交文件）与范围备注外全部修复；范围备注：commit `3f26718` 携带了 ticket 05 漏提交的 `service_test.go`（仅测试、无行为变更），统一 review 时请知悉。
   - 状态：stacked 推进，等待全部 ticket 完成后统一人工审查与 merge。
+- GitHub: issue #6, PR #14

@@ -27,3 +27,4 @@
 构建通过 + 手动联调（后续在 08 统一端到端验收）。
 
 ## Comments
+- GitHub: issue #7, PR pending
