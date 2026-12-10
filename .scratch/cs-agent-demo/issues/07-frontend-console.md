@@ -34,4 +34,4 @@
   - 独立 review（medium）：2 important（会话切换慢响应覆盖、审批成功但刷新失败误报失败）+ 8 nit，除 CLAUDE.md（用户未提交文件）外全部修复。
   - 范围例外（已获用户当场指示）：本分支还包含 `AGENTS.md`（行为宪法）、`WORKFLOW.md`（Phase 7 增加 push + PR）、README 指针；这是用户明确要求的流程改造，不属于 ticket 07 的功能范围，统一 review 时请知悉。
   - 状态：stacked 推进，等待统一人工审查与 merge。
-- GitHub: issue #7, PR pending
+- GitHub: issue #7, PR #15
