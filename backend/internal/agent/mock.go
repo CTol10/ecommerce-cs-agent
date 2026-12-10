@@ -154,10 +154,19 @@ func pendingQuestionOf(messages []Message) pendingQuestion {
 // currentIntent 优先用最后一条用户消息分类；当上一条 Agent 消息在追问信息时，
 // 继承上一轮的意图（用户可能只回复了一个订单号或退款理由）。
 func currentIntent(messages []Message) Intent {
-	intent := ClassifyIntent(lastUserText(messages))
+	lastUser := lastUserText(messages)
+	intent := ClassifyIntent(lastUser)
 	switch pendingQuestionOf(messages) {
 	case questionReason:
-		// 追问退款理由时，任何非问题的回复都按退款处理（允许自由文本理由）。
+		// 等待退款理由时，把自由文本当理由；但明确的新请求（查订单/查政策/问商品）要放行。
+		switch intent {
+		case IntentQueryOrder, IntentRefundPolicy, IntentRefund:
+			return intent
+		case IntentQueryProduct:
+			if hasProductRequestCue(lastUser) {
+				return IntentQueryProduct
+			}
+		}
 		return IntentRefund
 	case questionOrder, questionProduct:
 		if intent == IntentChat {
@@ -165,6 +174,19 @@ func currentIntent(messages []Message) Intent {
 		}
 	}
 	return intent
+}
+
+// hasProductRequestCue 区分「想买/多少钱」之类的商品请求与「商品质量问题」这类退款理由。
+func hasProductRequestCue(text string) bool {
+	for _, cue := range []string{
+		"买", "多少钱", "价格", "库存", "有货", "规格", "尺码", "颜色", "材质",
+		"sku", "推荐", "看看", "查一下",
+	} {
+		if strings.Contains(strings.ToLower(text), strings.ToLower(cue)) {
+			return true
+		}
+	}
+	return false
 }
 
 // previousIntent 返回最后一条用户消息之前最近的明确意图。
@@ -249,6 +271,7 @@ func productQueryFrom(messages []Message) string {
 
 var productNoise = strings.NewReplacer(
 	"请问", "", "帮我", "", "麻烦", "", "我想", "", "我要", "",
+	"想买", "", "要买", "", "买", "", "入手", "",
 	"查一下", "", "查询", "", "查查", "", "看一下", "", "看看", "",
 	"多少钱", "", "价格", "", "库存", "", "有货吗", "", "有货", "",
 	"规格", "", "尺码", "", "颜色", "", "材质", "", "怎么样", "",

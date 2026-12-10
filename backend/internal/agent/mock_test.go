@@ -80,6 +80,47 @@ func TestMockRefundReasonQuestionDoesNotCreateRefund(t *testing.T) {
 	}
 }
 
+func TestMockReasonQuestionDoesNotSwallowNewRequest(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "我要退款 ORD-1001"},
+		{Role: RoleAssistant, Content: "请说明退款理由，例如：商品问题 / 拍错 / 不想要 / 其他。"},
+		{Role: RoleUser, Content: "查一下订单 ORD-1002"},
+	}, nil)
+	_, calls := drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "query_order" {
+		t.Fatalf("expected query_order, got %+v", calls)
+	}
+}
+
+func TestMockProductQueryStripsBuyVerb(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "我想买跑鞋"},
+	}, nil)
+	_, calls := drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "query_product" {
+		t.Fatalf("expected query_product, got %+v", calls)
+	}
+	var args map[string]string
+	_ = json.Unmarshal([]byte(calls[0].Arguments), &args)
+	if args["query"] != "跑鞋" {
+		t.Fatalf("expected query 跑鞋, got %q", args["query"])
+	}
+}
+
+func TestToolResultFailed(t *testing.T) {
+	if !toolResultFailed(`{"error":"boom"}`) {
+		t.Fatal("expected error payload to be a failure")
+	}
+	if toolResultFailed(`{"orders":[]}`) {
+		t.Fatal("expected business payload to be a success")
+	}
+	if !toolResultFailed("not json") {
+		t.Fatal("expected malformed payload to be a failure")
+	}
+}
+
 func TestMockUsesLatestOrderNo(t *testing.T) {
 	mock := NewMockClient()
 	stream, _ := mock.Chat(context.Background(), []Message{

@@ -64,6 +64,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 
 	var reply strings.Builder
 	executedTools := false
+	lastToolResult := ""
 	for step := 0; step < s.maxSteps; step++ {
 		stream, err := s.client.Chat(ctx, messages, s.tools)
 		if err != nil {
@@ -102,6 +103,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 		messages = append(messages, Message{Role: RoleAssistant, Content: content.String(), ToolCalls: calls})
 		for _, call := range calls {
 			result := s.runTool(ctx, conv.CustomerID, call)
+			lastToolResult = result
 			messages = append(messages, Message{
 				Role:       RoleTool,
 				ToolCallID: call.ID,
@@ -116,7 +118,10 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 		if !executedTools {
 			return "", ErrNoReply
 		}
-		const fallback = "已为您处理，请稍候查看结果。"
+		fallback := "已为您处理，请稍候查看结果。"
+		if toolResultFailed(lastToolResult) {
+			fallback = "抱歉，暂时无法完成您的请求，请稍后再试。"
+		}
 		reply.WriteString(fallback)
 		if emit != nil {
 			if err := emit(fallback); err != nil {
@@ -128,6 +133,17 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 		return reply.String(), err
 	}
 	return reply.String(), nil
+}
+
+// toolResultFailed 判断工具输出是否表示失败（工具统一用 {"error": "..."} 表示错误）。
+func toolResultFailed(result string) bool {
+	var payload struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(result), &payload); err != nil {
+		return true
+	}
+	return payload.Error != ""
 }
 
 func (s *Service) runTool(ctx context.Context, customerID int64, call ToolCall) string {
