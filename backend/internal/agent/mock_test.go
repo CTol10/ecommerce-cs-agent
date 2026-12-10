@@ -1,0 +1,170 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"strings"
+	"testing"
+)
+
+func TestClassifyIntent(t *testing.T) {
+	cases := []struct {
+		text string
+		want Intent
+	}{
+		{"我的订单 ORD-1001 到哪了", IntentQueryOrder},
+		{"我有哪些订单", IntentQueryOrder},
+		{"退款政策是什么", IntentRefundPolicy},
+		{"退款规定能说一下吗", IntentRefundPolicy},
+		{"我要退款", IntentRefund},
+		{"这个跑鞋多少钱", IntentQueryProduct},
+		{"SKU-TS-001 有货吗", IntentQueryProduct},
+		{"你好呀", IntentChat},
+	}
+	for _, c := range cases {
+		if got := ClassifyIntent(c.text); got != c.want {
+			t.Errorf("ClassifyIntent(%q) = %q, want %q", c.text, got, c.want)
+		}
+	}
+}
+
+func drain(t *testing.T, stream Stream) (string, []ToolCall) {
+	t.Helper()
+	var text string
+	var calls []ToolCall
+	for {
+		chunk, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("recv: %v", err)
+		}
+		text += chunk.Content
+		calls = append(calls, chunk.ToolCalls...)
+	}
+	if err := stream.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	return text, calls
+}
+
+func TestMockCallsQueryOrderTool(t *testing.T) {
+	mock := NewMockClient()
+	stream, err := mock.Chat(context.Background(), []Message{
+		{Role: RoleSystem, Content: "system"},
+		{Role: RoleUser, Content: "我的订单 ORD-1001 到哪了"},
+	}, nil)
+	if err != nil {
+		t.Fatalf("chat: %v", err)
+	}
+	_, calls := drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "query_order" {
+		t.Fatalf("expected query_order tool call, got %+v", calls)
+	}
+	var args map[string]string
+	if err := json.Unmarshal([]byte(calls[0].Arguments), &args); err != nil || args["order_no"] != "ORD-1001" {
+		t.Fatalf("unexpected args: %s err=%v", calls[0].Arguments, err)
+	}
+}
+
+func TestMockListsOrdersWithoutOrderNo(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "我有哪些订单"},
+	}, nil)
+	_, calls := drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "list_orders" {
+		t.Fatalf("expected list_orders, got %+v", calls)
+	}
+}
+
+func TestMockProductQueryStripsNoise(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "这个跑鞋多少钱"},
+	}, nil)
+	_, calls := drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "query_product" {
+		t.Fatalf("expected query_product, got %+v", calls)
+	}
+	var args map[string]string
+	_ = json.Unmarshal([]byte(calls[0].Arguments), &args)
+	if args["query"] != "跑鞋" {
+		t.Fatalf("expected query 跑鞋, got %q", args["query"])
+	}
+}
+
+func TestMockRefundNeedsReasonThenCallsTool(t *testing.T) {
+	mock := NewMockClient()
+	ctx := context.Background()
+
+	stream, _ := mock.Chat(ctx, []Message{
+		{Role: RoleUser, Content: "我要退款 ORD-1001"},
+	}, nil)
+	text, calls := drain(t, stream)
+	if len(calls) != 0 || text == "" {
+		t.Fatalf("expected a question about reason, got text=%q calls=%+v", text, calls)
+	}
+
+	stream, _ = mock.Chat(ctx, []Message{
+		{Role: RoleUser, Content: "我要退款 ORD-1001"},
+		{Role: RoleAssistant, Content: text},
+		{Role: RoleUser, Content: "不想要"},
+	}, nil)
+	_, calls = drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "create_refund" {
+		t.Fatalf("expected create_refund, got %+v", calls)
+	}
+}
+
+func TestMockRendersOrderAndRefundResults(t *testing.T) {
+	mock := NewMockClient()
+	ctx := context.Background()
+
+	stream, _ := mock.Chat(ctx, []Message{{
+		Role:    RoleTool,
+		Name:    "query_order",
+		Content: `{"order":{"order_no":"ORD-1001","status":"paid","total_cents":9900,"items":[{"product_name":"纯棉基础T恤","qty":1,"unit_price_cents":9900}]}}`,
+	}}, nil)
+	text, _ := drain(t, stream)
+	for _, want := range []string{"ORD-1001", "已支付", "纯棉基础T恤", "¥99.00"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("order reply missing %q: %s", want, text)
+		}
+	}
+
+	stream, _ = mock.Chat(ctx, []Message{{
+		Role:    RoleTool,
+		Name:    "create_refund",
+		Content: `{"refund":{"id":7,"order_no":"ORD-1001","reason":"不想要","status":"pending_approval"},"created":true}`,
+	}}, nil)
+	text, _ = drain(t, stream)
+	if !strings.Contains(text, "退款单 #7") || !strings.Contains(text, "待审批") {
+		t.Fatalf("unexpected refund reply: %s", text)
+	}
+}
+
+func TestMockSplitsReplyIntoChunks(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleTool, Name: "refund_policy", Content: `{"policy":"` + refundPolicyText + `"}`},
+	}, nil)
+	count := 0
+	for {
+		chunk, err := stream.Recv()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("recv: %v", err)
+		}
+		if chunk.Content != "" {
+			count++
+		}
+	}
+	if count < 2 {
+		t.Fatalf("expected multiple stream chunks, got %d", count)
+	}
+}
