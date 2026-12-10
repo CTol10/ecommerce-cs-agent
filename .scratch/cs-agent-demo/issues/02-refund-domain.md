@@ -35,3 +35,4 @@
   - 独立 review（medium）：1 important（幂等短路未校验订单归属）+ 6 nit，除 CLAUDE.md 过期描述（用户未提交文件，未触碰）外全部修复。
   - low 复审：无发现。
   - 状态说明：按用户 2026-12-10 指示，依赖未 merge 的 ticket 通过 stacked branch 推进，全部 ticket 完成后统一人工审查与 merge。
+- GitHub: issue #2, PR #10

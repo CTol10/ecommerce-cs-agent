@@ -21,6 +21,20 @@ export interface ApiMessage {
   created_at: string
 }
 
+export interface Refund {
+  id: number
+  order_id: number
+  order_no?: string
+  customer_id: number
+  customer_name?: string
+  reason: string
+  status: 'pending_approval' | 'approved' | 'rejected'
+  reject_reason: string
+  decided_by: string
+  created_at?: string
+  decided_at: string | null
+}
+
 interface ErrorEnvelope {
   error?: { code?: string; message?: string }
 }
@@ -62,6 +76,36 @@ export async function getConversation(
   id: number,
 ): Promise<{ conversation: Conversation; messages: ApiMessage[] }> {
   return request<{ conversation: Conversation; messages: ApiMessage[] }>(`/conversations/${id}`)
+}
+
+export async function listConversations(): Promise<Conversation[]> {
+  const data = await request<{ conversations: Conversation[] }>('/conversations')
+  return data.conversations ?? []
+}
+
+export async function listRefunds(): Promise<Refund[]> {
+  const data = await request<{ refunds: Refund[] }>('/refunds')
+  return data.refunds ?? []
+}
+
+export async function approveRefund(refundId: number, decidedBy: string): Promise<Refund> {
+  const data = await request<{ refund: Refund }>(`/refunds/${refundId}/approve`, {
+    method: 'POST',
+    body: JSON.stringify({ decided_by: decidedBy }),
+  })
+  return data.refund
+}
+
+export async function rejectRefund(
+  refundId: number,
+  decidedBy: string,
+  rejectReason: string,
+): Promise<Refund> {
+  const data = await request<{ refund: Refund }>(`/refunds/${refundId}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ decided_by: decidedBy, reject_reason: rejectReason }),
+  })
+  return data.refund
 }
 
 interface StreamEvent {

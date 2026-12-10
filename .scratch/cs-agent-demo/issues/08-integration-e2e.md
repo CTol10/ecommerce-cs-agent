@@ -27,3 +27,4 @@
 端到端冒烟清单 + 手动验收（含退款审批闭环）。
 
 ## Comments
+- GitHub: issue #8 (not started; blocked by #6, #7)

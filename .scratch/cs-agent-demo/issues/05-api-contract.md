@@ -40,3 +40,4 @@ httptest handler 测试 + SSE 端点冒烟。
   - 独立 review（medium）：1 important（审批响应缺 `decided_at`）+ 6 nit，全部修复（含 SSE 断开时持久化部分回复、SSE 写超时、JSON 404/405、未知顾客 404、DB_PATH 文档）。
   - low 复审：1 important（审批后补查失败把成功变成 500）+ 1 nit（`Vary: Origin`），已修复并复测。
   - 状态：stacked 推进，等待全部 ticket 完成后统一人工审查与 merge。
+- GitHub: issue #5, PR #13

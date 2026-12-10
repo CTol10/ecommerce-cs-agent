@@ -38,3 +38,4 @@ Mock 客户端单测（意图分类、工具调用、流式分片）；DeepSeek 
   - 独立 review（medium）：5 important + 4 nit（退款问句误触发、旧订单号复用、自由文本理由失败、追问误判、.env 行内注释、空响应、步数耗尽等），全部修复。
   - low 复审两轮：修复 1 important（工具错误渲染成空结果）+ 3 nit、再修 3 important（追问状态吞噬新请求、购买动词、兜底误报）；最终仅 2 nit（空环境变量、订单号规范化）已修复。
   - 状态：stacked 推进，等待全部 ticket 完成后统一人工审查与 merge。
+- GitHub: issue #4, PR #12
