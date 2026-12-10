@@ -8,6 +8,8 @@ dist/
 # Go build output
 bin/
 *.exe
+/backend/backend
+*.test
 
 # SQLite
 *.db

@@ -22,7 +22,7 @@ npm run dev
 
 ## 环境变量
 
-复制 `.env.example` 为 `.env` 并按需填写。`DEEPSEEK_API_KEY` 为空时自动使用 Mock 客户端，零成本跑通全流程。
+配置模板见 `.env.example`。当前后端仅读取进程环境变量 `ADDR`（默认 `:8080`）；`DEEPSEEK_*` 的 `.env` 加载将在 ticket 04 接入。`DEEPSEEK_API_KEY` 为空时自动使用 Mock 客户端，零成本跑通全流程。
 
 ## 文档
 
