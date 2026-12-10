@@ -5,6 +5,10 @@ import (
 	"net/http"
 	"os"
 	"time"
+
+	"ecommerce-cs-agent/backend/internal/agent"
+	"ecommerce-cs-agent/backend/internal/api"
+	"ecommerce-cs-agent/backend/internal/store"
 )
 
 func main() {
@@ -12,23 +16,35 @@ func main() {
 	if addr == "" {
 		addr = ":8080"
 	}
+	dbPath := os.Getenv("DB_PATH")
+	if dbPath == "" {
+		dbPath = "data.db"
+	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
-	})
+	st, err := store.Open(dbPath)
+	if err != nil {
+		log.Fatalf("open store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	cfg := agent.LoadConfig()
+	client := agent.NewClient(cfg, nil)
+	if cfg.APIKey == "" {
+		log.Printf("LLM: mock mode (DEEPSEEK_API_KEY not set)")
+	} else {
+		log.Printf("LLM: deepseek mode (model %s)", cfg.Model)
+	}
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           mux,
+		Handler:           api.New(st, agent.NewService(st, client)).Router(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		WriteTimeout:      120 * time.Second, // SSE 流式回复可能持续较久
 		IdleTimeout:       60 * time.Second,
 	}
 
-	log.Printf("listening on %s", addr)
+	log.Printf("listening on %s (db %s)", addr, dbPath)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}

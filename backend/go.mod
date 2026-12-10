@@ -2,7 +2,10 @@ module ecommerce-cs-agent/backend
 
 go 1.27.4
 
-require modernc.org/sqlite v1.64.0
+require (
+	github.com/go-chi/chi/v5 v5.5.0
+	modernc.org/sqlite v1.64.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
