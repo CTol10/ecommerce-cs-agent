@@ -71,7 +71,11 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			var in struct {
 				OrderNo string `json:"order_no"`
 			}
-			if err := json.Unmarshal(args, &in); err != nil || strings.TrimSpace(in.OrderNo) == "" {
+			if err := json.Unmarshal(args, &in); err != nil {
+				return errorJSON("参数格式错误")
+			}
+			in.OrderNo = strings.ToUpper(strings.TrimSpace(in.OrderNo))
+			if in.OrderNo == "" {
 				return errorJSON("缺少订单号")
 			}
 			order, err := repo.GetOrderByNo(ctx, in.OrderNo)
@@ -160,7 +164,7 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			if err := json.Unmarshal(args, &in); err != nil {
 				return errorJSON("参数格式错误")
 			}
-			in.OrderNo = strings.TrimSpace(in.OrderNo)
+			in.OrderNo = strings.ToUpper(strings.TrimSpace(in.OrderNo))
 			in.Reason = strings.TrimSpace(in.Reason)
 			if in.OrderNo == "" {
 				return errorJSON("缺少订单号")

@@ -89,7 +89,11 @@ func parseDotEnv(r io.Reader) {
 		}
 		key = strings.TrimSpace(key)
 		value = parseDotEnvValue(value)
-		if key == "" || value == "" || os.Getenv(key) != "" {
+		if key == "" || value == "" {
+			continue
+		}
+		// 显式设置为空的环境变量也算“已存在”，例如 DEEPSEEK_API_KEY= 用于强制 Mock。
+		if _, set := os.LookupEnv(key); set {
 			continue
 		}
 		_ = os.Setenv(key, value)
