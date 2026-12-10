@@ -1,7 +1,7 @@
 # Spec：电商客服 Agent Demo（MVP）
 
 - Feature：`cs-agent-demo`
-- 状态：`needs-triage`（待人工确认，Gate 2）
+- 状态：`ready-for-agent`（Gate 2 已于 2026-12-10 人工确认；JEV 方案已评估并暂缓，不纳入本期）
 - 创建日期：2026-12-10
 
 ## 1. 需求背景与目标
