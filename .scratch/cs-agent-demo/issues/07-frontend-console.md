@@ -1,6 +1,6 @@
 # Ticket 07 — 客服后台（Console）
 
-- Status: `ready-for-agent`
+- Status: `ready-for-human`
 - Type: `task`
 - Blocked by: 05
 
@@ -27,4 +27,11 @@
 构建通过 + 手动联调（后续在 08 统一端到端验收）。
 
 ## Comments
+
+- 2026-12-10：客服后台完成，分支 `feat/07-frontend-console`（stacked on `feat/06-frontend-chat`，commit `9a0a441` + review 修复）。
+  - 实现：会话列表与详情（含顾客名、时间）、退款单列表与状态徽章、批准/驳回（驳回理由必填）、审批后刷新；路由 `/console`。
+  - 验收：`npm run build`、`npm run lint` 通过；本地后端 + Vite 冒烟：经代理创建退款单 → 批准 → 订单 `refunded`。
+  - 独立 review（medium）：2 important（会话切换慢响应覆盖、审批成功但刷新失败误报失败）+ 8 nit，除 CLAUDE.md（用户未提交文件）外全部修复。
+  - 范围例外（已获用户当场指示）：本分支还包含 `AGENTS.md`（行为宪法）、`WORKFLOW.md`（Phase 7 增加 push + PR）、README 指针；这是用户明确要求的流程改造，不属于 ticket 07 的功能范围，统一 review 时请知悉。
+  - 状态：stacked 推进，等待统一人工审查与 merge。
 - GitHub: issue #7, PR pending

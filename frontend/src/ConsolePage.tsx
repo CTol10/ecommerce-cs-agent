@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   approveRefund,
   getConversation,
@@ -18,6 +18,8 @@ const statusLabels: Record<string, string> = {
   rejected: '已驳回',
 }
 
+type Decision = { id: number; action: 'approve' | 'reject' }
+
 function formatTime(value?: string | null): string {
   if (!value) return '—'
   return new Date(value).toLocaleString('zh-CN', { hour12: false })
@@ -33,90 +35,124 @@ export default function ConsolePage() {
   const [messages, setMessages] = useState<ApiMessage[]>([])
   const [refunds, setRefunds] = useState<Refund[]>([])
   const [rejectReasons, setRejectReasons] = useState<Record<number, string>>({})
-  const [deciding, setDeciding] = useState<number | null>(null)
+  const [deciding, setDeciding] = useState<Decision | null>(null)
   const [loading, setLoading] = useState(true)
   const [detailLoading, setDetailLoading] = useState(false)
   const [error, setError] = useState('')
+  // 会话切换的请求序号：只接受最新一次请求的结果，避免慢响应覆盖新选择。
+  const requestRef = useRef(0)
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([listConversations(), listRefunds()])
-      .then(([convs, refundList]) => {
-        if (cancelled) return
+    Promise.allSettled([listConversations(), listRefunds()]).then(([convResult, refundResult]) => {
+      if (cancelled) return
+      if (convResult.status === 'fulfilled') {
+        const convs = convResult.value
         setConversations(convs)
-        setRefunds(refundList)
-        setLoading(false)
         const first = convs[0]
-        if (!first) return
-        setSelectedId(first.id)
-        setDetailLoading(true)
-        getConversation(first.id)
-          .then((data) => {
-            if (!cancelled) setMessages(data.messages)
-          })
-          .catch((err: unknown) => {
-            if (!cancelled) setError(messageOf(err, '加载会话详情失败'))
-          })
-          .finally(() => {
-            if (!cancelled) setDetailLoading(false)
-          })
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        setError(messageOf(err, '加载客服后台失败'))
-        setLoading(false)
-      })
+        if (first) {
+          const token = ++requestRef.current
+          setSelectedId(first.id)
+          setDetailLoading(true)
+          getConversation(first.id)
+            .then((data) => {
+              if (!cancelled && token === requestRef.current) setMessages(data.messages)
+            })
+            .catch((err: unknown) => {
+              if (!cancelled && token === requestRef.current) {
+                setError(messageOf(err, '加载会话详情失败'))
+              }
+            })
+            .finally(() => {
+              if (!cancelled && token === requestRef.current) setDetailLoading(false)
+            })
+        }
+      } else {
+        setError(messageOf(convResult.reason, '加载会话列表失败'))
+      }
+      if (refundResult.status === 'fulfilled') {
+        setRefunds(refundResult.value)
+      } else {
+        setError((prev) => prev || messageOf(refundResult.reason, '加载退款单失败'))
+      }
+      setLoading(false)
+    })
     return () => {
       cancelled = true
     }
   }, [])
 
   async function selectConversation(id: number) {
+    const token = ++requestRef.current
     setSelectedId(id)
+    setMessages([])
     setDetailLoading(true)
     setError('')
     try {
       const data = await getConversation(id)
-      setMessages(data.messages)
+      if (token === requestRef.current) setMessages(data.messages)
     } catch (err: unknown) {
-      setError(messageOf(err, '加载会话详情失败'))
+      if (token === requestRef.current) setError(messageOf(err, '加载会话详情失败'))
     } finally {
-      setDetailLoading(false)
+      if (token === requestRef.current) setDetailLoading(false)
     }
   }
 
-  async function refreshRefunds() {
-    setRefunds(await listRefunds())
-  }
-
-  async function handleApprove(refundId: number) {
-    setDeciding(refundId)
+  async function runDecision(
+    id: number,
+    action: Decision['action'],
+    mutate: () => Promise<unknown>,
+    failMessage: string,
+  ) {
+    setDeciding({ id, action })
     setError('')
+    let succeeded = false
     try {
-      await approveRefund(refundId, agentName)
-      await refreshRefunds()
-    } catch (err: unknown) {
-      setError(messageOf(err, '批准退款失败'))
+      try {
+        await mutate()
+        succeeded = true
+      } catch (err: unknown) {
+        setError(messageOf(err, failMessage))
+      }
+      try {
+        setRefunds(await listRefunds())
+      } catch {
+        setError(
+          succeeded
+            ? '状态已更新，但刷新列表失败，请手动刷新'
+            : '操作失败，且刷新退款单列表失败',
+        )
+      }
     } finally {
       setDeciding(null)
     }
   }
 
-  async function handleReject(refundId: number) {
+  function handleApprove(refundId: number) {
+    void runDecision(
+      refundId,
+      'approve',
+      () => approveRefund(refundId, agentName),
+      '批准退款失败',
+    )
+  }
+
+  function handleReject(refundId: number) {
     const reason = (rejectReasons[refundId] ?? '').trim()
     if (!reason) return
-    setDeciding(refundId)
-    setError('')
-    try {
-      await rejectRefund(refundId, agentName, reason)
-      setRejectReasons((prev) => ({ ...prev, [refundId]: '' }))
-      await refreshRefunds()
-    } catch (err: unknown) {
-      setError(messageOf(err, '驳回退款失败'))
-    } finally {
-      setDeciding(null)
-    }
+    void runDecision(
+      refundId,
+      'reject',
+      () =>
+        rejectRefund(refundId, agentName, reason).then((refund) => {
+          setRejectReasons((prev) => ({ ...prev, [refundId]: '' }))
+          return refund
+        }),
+      '驳回退款失败',
+    )
   }
+
+  const busy = deciding !== null
 
   return (
     <div className="console-page">
@@ -158,12 +194,19 @@ export default function ConsolePage() {
         <section className="panel">
           <h2>会话详情</h2>
           {detailLoading && <p className="muted">加载中…</p>}
-          {!detailLoading && messages.length === 0 && <p className="muted">选择左侧会话查看消息</p>}
+          {!detailLoading && selectedId == null && <p className="muted">选择左侧会话查看消息</p>}
+          {!detailLoading && selectedId != null && messages.length === 0 && (
+            <p className="muted">暂无消息</p>
+          )}
           <div className="console-messages">
             {messages.map((message) => (
               <div key={message.id} className={`console-msg ${message.role}`}>
                 <span className="msg-role">
-                  {message.role === 'customer' ? '顾客' : message.role === 'agent' ? '客服' : '系统'}
+                  {message.role === 'customer'
+                    ? '顾客'
+                    : message.role === 'agent'
+                      ? 'Agent'
+                      : '系统'}
                 </span>
                 <span>{message.content}</span>
               </div>
@@ -204,10 +247,12 @@ export default function ConsolePage() {
                 <button
                   type="button"
                   className="approve"
-                  disabled={deciding === refund.id}
-                  onClick={() => void handleApprove(refund.id)}
+                  disabled={busy}
+                  onClick={() => handleApprove(refund.id)}
                 >
-                  {deciding === refund.id ? '处理中…' : '批准'}
+                  {deciding?.id === refund.id && deciding.action === 'approve'
+                    ? '处理中…'
+                    : '批准'}
                 </button>
                 <input
                   value={rejectReasons[refund.id] ?? ''}
@@ -215,14 +260,17 @@ export default function ConsolePage() {
                     setRejectReasons((prev) => ({ ...prev, [refund.id]: event.target.value }))
                   }
                   placeholder="驳回理由"
+                  disabled={busy}
                 />
                 <button
                   type="button"
                   className="reject"
-                  disabled={deciding === refund.id || !(rejectReasons[refund.id] ?? '').trim()}
-                  onClick={() => void handleReject(refund.id)}
+                  disabled={busy || !(rejectReasons[refund.id] ?? '').trim()}
+                  onClick={() => handleReject(refund.id)}
                 >
-                  驳回
+                  {deciding?.id === refund.id && deciding.action === 'reject'
+                    ? '处理中…'
+                    : '驳回'}
                 </button>
               </div>
             )}
