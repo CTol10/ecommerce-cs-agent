@@ -39,6 +39,7 @@
 - 在 ticket 对应的 feature 分支上工作；提交前跑 `git status` 与 `git diff` 自查。
 - 提交内容只包含当前 ticket 的文件；`.env`、密钥、生成物不入库。
 - 普通 push 前确认远端分支名；强制推送不属于自主操作。
+- Review 通过后，交付 = 提交 + 推送 feature 分支 + 创建 PR（base 为上一 ticket 分支，首个为 `main`）；PR 链接回填 ticket。
 - 合并与最终交付由人类完成；agent 停在“可审查、可回滚”的状态。
 
 ## 流程门禁

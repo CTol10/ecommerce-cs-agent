@@ -16,7 +16,7 @@
 
 所有需求必须按以下流程执行，不允许跳过关键节点。
 
-**总流程：** 需求澄清 -> 创建 spec -> 拆分 ticket -> 分支与 Coding -> 测试验证 -> 独立代码审查 -> MR 与交付
+**总流程：** 需求澄清 -> 创建 spec -> 拆分 ticket -> 分支与 Coding -> 测试验证 -> 独立代码审查 -> 推送分支与创建 PR -> 人工审查与 Merge
 
 ### Phase 1：需求澄清（Requirement）
 
@@ -54,11 +54,22 @@ Coding Agent 提交实际 Git Diff -> `/code-review`（独立 Review Agent）审
 
 **Gate 5：Review 通过** — Critical/High 已解决，必要 Medium 已处理或记录，结论与变更一致，已重新验证。
 
-### Phase 7：MR 与交付（Delivery）
+### Phase 7：推送、PR 与交付（Delivery）
 
-按 ticket 创建 MR（关联 ticket），描述含：实现内容、关联 ticket、测试结果、Review 结果、遗留问题 -> 检查 CI/Pipeline -> 人类最终审查 -> 人工批准后 Merge -> 更新 ticket 状态交付 -> 调用 `/handoff` 导出总结，下个需求开新会话窗口（一需求一窗口）。
+**Code Review 通过后，Agent 的交付动作不是“停在本地”，而是“可审查的远端分支 + PR”。** 每个 ticket 必须依次完成：
 
-**最终 Merge 必须由人类审批，不允许 Agent 擅自合并。**
+1. 提交实现与 ticket 更新到对应 feature 分支。
+2. `git push -u origin <feature-branch>` 推送分支；推送失败必须停止并反馈，不算交付。
+3. 创建 PR（关联 ticket），base 规则：
+   - 首个 ticket：`main`
+   - 其余 ticket：上一个 ticket 的分支（stacked PR）；上游合并后由人类或 Agent 按需 rebase 并调整 base。
+4. PR 描述必须含：实现内容、关联 ticket、测试结果、Review 结果、遗留问题、回滚方式。
+5. 把 PR 链接回填到本地 ticket 的 `## Comments`，状态置为 `ready-for-human`。
+6. 检查 CI / Pipeline，把结果同步到 PR。
+
+人类最终审查 -> 人工批准后 Merge -> 更新 ticket 状态交付 -> 调用 `/handoff` 导出总结，下个需求开新会话窗口（一需求一窗口）。
+
+**最终 Merge 必须由人类审批，不允许 Agent 擅自合并；强制推送、改写已推送历史、直接推 `main` 等危险操作见 `AGENTS.md`，默认先请求批准。**
 
 ---
 
@@ -103,7 +114,7 @@ Coding Agent 提交实际 Git Diff -> `/code-review`（独立 Review Agent）审
 ## 7. 最终执行原则
 
 ```text
-PRD / 需求输入 -> /grill-with-docs 讨论并澄清需求 -> 人类确认需求 -> /to-spec 生成 spec -> /to-tickets 拆分 tickets -> 检查 ticket / 验收标准 / 依赖 -> 创建并切换 ticket 对应分支 -> /implement Coding -> Testing -> /code-review 独立审查 -> 创建 MR / CI -> 人工审查与批准 -> Merge / 完成交付
+PRD / 需求输入 -> /grill-with-docs 讨论并澄清需求 -> 人类确认需求 -> /to-spec 生成 spec -> /to-tickets 拆分 tickets -> 检查 ticket / 验收标准 / 依赖 -> 创建并切换 ticket 对应分支 -> /implement Coding -> Testing -> /code-review 独立审查 -> commit + push + 创建 PR / CI -> 人工审查与批准 -> Merge / 完成交付
 ```
 
 **核心约束：spec 与 ticket 是 Coding 的任务依据，分支是 Coding 的执行边界，测试和 Review 是交付门禁，人工审批是最终控制点。**
