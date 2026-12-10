@@ -82,11 +82,13 @@ var (
 // 调用方应返回该已有退款单（幂等），而不是新建。
 // reason 为面向顾客的可读说明，仅在不可退时非空。
 func ValidateRefund(order Order, existingPending *Refund) (ok bool, reason string) {
-	if existingPending != nil && existingPending.Status == RefundPendingApproval {
-		return false, "该订单已有待审批的退款单，无需重复申请"
-	}
 	if order.Status != OrderPaid {
-		return false, unreachableReason(order.Status)
+		return false, notRefundableReason(order.Status)
+	}
+	// 只认属于本订单的待审批退款单；传入其他订单的退款单不应误伤本单。
+	if existingPending != nil && existingPending.OrderID == order.ID &&
+		existingPending.Status == RefundPendingApproval {
+		return false, "该订单已有待审批的退款单，无需重复申请"
 	}
 	return true, ""
 }
@@ -94,14 +96,18 @@ func ValidateRefund(order Order, existingPending *Refund) (ok bool, reason strin
 // RequestRefund 在领域层构造退款单：已有待审批退款单时原样返回（created=false），
 // 否则返回一张新的 pending_approval 退款单（created=true）。持久化由调用方完成。
 func RequestRefund(order Order, existingPending *Refund, reason RefundReason) (refund Refund, created bool, err error) {
+	// 先判定订单状态：不可退订单即使理由为空也应返回「不可退」，而不是索要理由。
+	if order.Status != OrderPaid {
+		return Refund{}, false, fmt.Errorf("%w: %s", ErrOrderNotRefundable, notRefundableReason(order.Status))
+	}
 	if existingPending != nil && existingPending.Status == RefundPendingApproval {
+		if existingPending.OrderID != order.ID {
+			return Refund{}, false, ErrRefundOrderMismatch
+		}
 		return *existingPending, false, nil
 	}
 	if strings.TrimSpace(string(reason)) == "" {
 		return Refund{}, false, ErrReasonRequired
-	}
-	if order.Status != OrderPaid {
-		return Refund{}, false, fmt.Errorf("%w: %s", ErrOrderNotRefundable, unreachableReason(order.Status))
 	}
 	return Refund{
 		OrderID:    order.ID,
@@ -124,7 +130,7 @@ func ApproveRefund(order Order, refund Refund, decidedBy string) (Order, Refund,
 		return order, refund, ErrRefundOrderMismatch
 	}
 	if order.Status != OrderPaid {
-		return order, refund, fmt.Errorf("%w: %s", ErrOrderNotRefundable, unreachableReason(order.Status))
+		return order, refund, fmt.Errorf("%w: %s", ErrOrderNotRefundable, notRefundableReason(order.Status))
 	}
 	order.Status = OrderRefunded
 	refund.Status = RefundApproved
@@ -152,7 +158,7 @@ func RejectRefund(order Order, refund Refund, decidedBy, rejectReason string) (O
 	return order, refund, nil
 }
 
-func unreachableReason(status OrderStatus) string {
+func notRefundableReason(status OrderStatus) string {
 	switch status {
 	case OrderPending:
 		return "订单尚未支付，不可申请退款"

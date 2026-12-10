@@ -70,12 +70,22 @@ func TestValidateRefundExistingPendingBlocksNewRequest(t *testing.T) {
 	}
 }
 
-func TestValidateRefundDecidedRefundDoesNotBlock(t *testing.T) {
+func TestValidateRefundRejectedRefundDoesNotBlock(t *testing.T) {
 	order := paidOrder()
 	decided := pendingRefund(order, ReasonProductIssue)
-	decided.Status = RefundApproved
+	decided.Status = RefundRejected
 	if ok, reason := ValidateRefund(order, decided); !ok {
-		t.Fatalf("expected decided refund not to block a new request, got reason %q", reason)
+		t.Fatalf("expected rejected refund not to block a new request, got reason %q", reason)
+	}
+}
+
+func TestValidateRefundIgnoresMismatchedPendingRefund(t *testing.T) {
+	order := paidOrder()
+	other := paidOrder()
+	other.ID = 2
+	ok, reason := ValidateRefund(order, pendingRefund(other, ReasonProductIssue))
+	if !ok {
+		t.Fatalf("expected another order's pending refund not to block this order, got reason %q", reason)
 	}
 }
 
@@ -125,6 +135,23 @@ func TestRequestRefundRejectsNonPaidOrder(t *testing.T) {
 	order.Status = OrderShipped
 	if _, _, err := RequestRefund(order, nil, ReasonOther); !errors.Is(err, ErrOrderNotRefundable) {
 		t.Fatalf("expected ErrOrderNotRefundable, got %v", err)
+	}
+}
+
+func TestRequestRefundStatusCheckPrecedesReasonCheck(t *testing.T) {
+	order := paidOrder()
+	order.Status = OrderShipped
+	if _, _, err := RequestRefund(order, nil, ""); !errors.Is(err, ErrOrderNotRefundable) {
+		t.Fatalf("expected ErrOrderNotRefundable before ErrReasonRequired, got %v", err)
+	}
+}
+
+func TestRequestRefundRejectsMismatchedPendingRefund(t *testing.T) {
+	order := paidOrder()
+	other := paidOrder()
+	other.ID = 2
+	if _, _, err := RequestRefund(order, pendingRefund(other, ReasonProductIssue), ReasonOther); !errors.Is(err, ErrRefundOrderMismatch) {
+		t.Fatalf("expected ErrRefundOrderMismatch, got %v", err)
 	}
 }
 
@@ -220,5 +247,22 @@ func TestRejectRefundRejectsNonPendingRefund(t *testing.T) {
 	refund.Status = RefundApproved
 	if _, _, err := RejectRefund(order, refund, "agent-01", "reason"); !errors.Is(err, ErrRefundNotPending) {
 		t.Fatalf("expected ErrRefundNotPending, got %v", err)
+	}
+}
+
+func TestRejectRefundRejectsMismatchedOrder(t *testing.T) {
+	order := paidOrder()
+	refund := *pendingRefund(order, ReasonProductIssue)
+	order.ID = 2
+	if _, _, err := RejectRefund(order, refund, "agent-01", "reason"); !errors.Is(err, ErrRefundOrderMismatch) {
+		t.Fatalf("expected ErrRefundOrderMismatch, got %v", err)
+	}
+}
+
+func TestRejectRefundRequiresDecidedBy(t *testing.T) {
+	order := paidOrder()
+	refund := *pendingRefund(order, ReasonProductIssue)
+	if _, _, err := RejectRefund(order, refund, "  ", "reason"); !errors.Is(err, ErrDecidedByRequired) {
+		t.Fatalf("expected ErrDecidedByRequired, got %v", err)
 	}
 }
