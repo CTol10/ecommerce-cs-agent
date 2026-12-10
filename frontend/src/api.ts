@@ -78,14 +78,19 @@ export async function sendMessage(
   conversationId: number,
   content: string,
   onDelta: (delta: string) => void,
+  signal?: AbortSignal,
 ): Promise<string> {
   const res = await fetch(`/api/conversations/${conversationId}/messages`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ content }),
+    signal,
   })
   if (!res.ok) {
     throw new Error(await readError(res))
+  }
+  if (!res.headers.get('Content-Type')?.includes('text/event-stream')) {
+    throw new Error('服务端返回了非流式响应')
   }
   if (!res.body) {
     throw new Error('当前浏览器不支持流式响应')
@@ -95,8 +100,9 @@ export async function sendMessage(
   const decoder = new TextDecoder()
   let buffer = ''
   let full = ''
+  let sawDone = false
 
-  const handleEvent = (raw: string): boolean => {
+  const handleEvent = (raw: string) => {
     for (const line of raw.split('\n')) {
       if (!line.startsWith('data:')) continue
       const payload = line.slice(5).trim()
@@ -107,25 +113,33 @@ export async function sendMessage(
         onDelta(event.content)
       } else if (event.type === 'done') {
         if (event.content) full = event.content
-        return true
+        sawDone = true
+        return
       } else if (event.type === 'error') {
         throw new Error(event.message ?? '消息处理失败')
       }
     }
-    return false
   }
 
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-    let boundary = buffer.indexOf('\n\n')
-    while (boundary >= 0) {
-      const raw = buffer.slice(0, boundary)
-      buffer = buffer.slice(boundary + 2)
-      if (handleEvent(raw)) return full
-      boundary = buffer.indexOf('\n\n')
+  try {
+    while (!sawDone) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let boundary = buffer.indexOf('\n\n')
+      while (boundary >= 0) {
+        const raw = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        handleEvent(raw)
+        if (sawDone) break
+        boundary = buffer.indexOf('\n\n')
+      }
     }
+    if (!sawDone) {
+      throw new Error('连接中断，请重试')
+    }
+    return full
+  } finally {
+    await reader.cancel().catch(() => undefined)
   }
-  return full
 }

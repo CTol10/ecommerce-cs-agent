@@ -35,6 +35,23 @@
   font-size: 13px;
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.nav-link {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nav-link:hover {
+  text-decoration: underline;
+}
+
 .identity {
   display: flex;
   flex-direction: column;
@@ -73,6 +90,15 @@
   margin: auto;
   color: var(--muted);
   text-align: center;
+}
+
+.retry {
+  margin-top: 8px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
 }
 
 .bubble-row {
@@ -172,6 +198,12 @@
 .composer button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.composer .cancel {
+  background: #fff;
+  color: var(--muted);
+  border: 1px solid var(--border);
 }
 
 .hint {
