@@ -32,6 +32,7 @@ npm run dev
 
 ## 文档
 
+- Agent 行为宪法：`AGENTS.md`
 - API 契约：`docs/api.md`
 - 研发流程：`WORKFLOW.md`
 - 领域术语：`GLOSSARY.md`
