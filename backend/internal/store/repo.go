@@ -37,6 +37,21 @@ func (s *Store) ListCustomers(ctx context.Context) ([]Customer, error) {
 	return out, rows.Err()
 }
 
+// GetCustomer 按 ID 查询顾客。
+func (s *Store) GetCustomer(ctx context.Context, id int64) (Customer, error) {
+	var c Customer
+	err := s.db.QueryRowContext(ctx,
+		`SELECT id, name, email, phone FROM customers WHERE id = ?`, id).
+		Scan(&c.ID, &c.Name, &c.Email, &c.Phone)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Customer{}, fmt.Errorf("%w: customer %d", ErrNotFound, id)
+	}
+	if err != nil {
+		return Customer{}, fmt.Errorf("get customer: %w", err)
+	}
+	return c, nil
+}
+
 // ---- 商品 ----
 
 // ListProducts 返回全部商品。
@@ -369,28 +384,52 @@ func (s *Store) ListRefunds(ctx context.Context) ([]RefundView, error) {
 
 	out := make([]RefundView, 0)
 	for rows.Next() {
-		var v RefundView
-		var reason, status, created string
-		var decidedAt sql.NullString
-		if err := rows.Scan(&v.Refund.ID, &v.Refund.OrderID, &v.Refund.CustomerID, &reason, &status,
-			&v.Refund.RejectReason, &v.Refund.DecidedBy, &v.OrderNo, &v.CustomerName, &created, &decidedAt); err != nil {
+		v, err := scanRefundView(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan refund: %w", err)
-		}
-		v.Refund.Reason = domain.RefundReason(reason)
-		v.Refund.Status = domain.RefundStatus(status)
-		if v.CreatedAt, err = parseTime(created); err != nil {
-			return nil, err
-		}
-		if decidedAt.Valid {
-			t, err := parseTime(decidedAt.String)
-			if err != nil {
-				return nil, err
-			}
-			v.DecidedAt = &t
 		}
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// GetRefundView 按 ID 返回退款单联表视图（含订单号、顾客名与时间）。
+func (s *Store) GetRefundView(ctx context.Context, id int64) (RefundView, error) {
+	v, err := scanRefundView(s.db.QueryRowContext(ctx,
+		`SELECT r.id, r.order_id, r.customer_id, r.reason, r.status, r.reject_reason, r.decided_by,
+		        o.order_no, cu.name, r.created_at, r.decided_at
+		 FROM refunds r
+		 JOIN orders o ON o.id = r.order_id
+		 JOIN customers cu ON cu.id = r.customer_id
+		 WHERE r.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return RefundView{}, fmt.Errorf("%w: refund %d", ErrNotFound, id)
+	}
+	return v, err
+}
+
+func scanRefundView(scanner interface{ Scan(...any) error }) (RefundView, error) {
+	var v RefundView
+	var reason, status, created string
+	var decidedAt sql.NullString
+	if err := scanner.Scan(&v.Refund.ID, &v.Refund.OrderID, &v.Refund.CustomerID, &reason, &status,
+		&v.Refund.RejectReason, &v.Refund.DecidedBy, &v.OrderNo, &v.CustomerName, &created, &decidedAt); err != nil {
+		return v, err
+	}
+	v.Refund.Reason = domain.RefundReason(reason)
+	v.Refund.Status = domain.RefundStatus(status)
+	var err error
+	if v.CreatedAt, err = parseTime(created); err != nil {
+		return v, err
+	}
+	if decidedAt.Valid {
+		t, err := parseTime(decidedAt.String)
+		if err != nil {
+			return v, err
+		}
+		v.DecidedAt = &t
+	}
+	return v, nil
 }
 
 // ApproveRefund 事务性批准退款单：退款单 approved + 订单 refunded。
