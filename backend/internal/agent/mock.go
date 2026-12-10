@@ -301,8 +301,14 @@ func renderToolResult(name, content string) string {
 			} `json:"order"`
 			Error string `json:"error"`
 		}
-		if json.Unmarshal([]byte(content), &payload) != nil || payload.Order == nil {
+		if err := json.Unmarshal([]byte(content), &payload); err != nil {
+			return "暂时无法查询该订单，请稍后重试。"
+		}
+		if payload.Error != "" {
 			return "暂时无法查询该订单：" + payload.Error
+		}
+		if payload.Order == nil {
+			return "暂时无法查询该订单，请稍后重试。"
 		}
 		o := payload.Order
 		var b strings.Builder
@@ -330,7 +336,10 @@ func renderToolResult(name, content string) string {
 			} `json:"orders"`
 			Error string `json:"error"`
 		}
-		if json.Unmarshal([]byte(content), &payload) != nil {
+		if err := json.Unmarshal([]byte(content), &payload); err != nil {
+			return "暂时无法查询订单，请稍后重试。"
+		}
+		if payload.Error != "" {
 			return "暂时无法查询订单：" + payload.Error
 		}
 		if len(payload.Orders) == 0 {
@@ -354,7 +363,10 @@ func renderToolResult(name, content string) string {
 			} `json:"products"`
 			Error string `json:"error"`
 		}
-		if json.Unmarshal([]byte(content), &payload) != nil {
+		if err := json.Unmarshal([]byte(content), &payload); err != nil {
+			return "暂时无法查询商品，请稍后重试。"
+		}
+		if payload.Error != "" {
 			return "暂时无法查询商品：" + payload.Error
 		}
 		if len(payload.Products) == 0 {
@@ -372,8 +384,14 @@ func renderToolResult(name, content string) string {
 			Policy string `json:"policy"`
 			Error  string `json:"error"`
 		}
-		if json.Unmarshal([]byte(content), &payload) != nil || payload.Policy == "" {
+		if err := json.Unmarshal([]byte(content), &payload); err != nil {
+			return "暂时无法获取退款政策，请稍后重试。"
+		}
+		if payload.Error != "" {
 			return "暂时无法获取退款政策：" + payload.Error
+		}
+		if payload.Policy == "" {
+			return "暂时无法获取退款政策，请稍后重试。"
 		}
 		return payload.Policy
 
@@ -388,11 +406,14 @@ func renderToolResult(name, content string) string {
 			Created bool   `json:"created"`
 			Error   string `json:"error"`
 		}
-		if json.Unmarshal([]byte(content), &payload) != nil {
-			return "退款申请暂时无法处理：" + payload.Error
+		if err := json.Unmarshal([]byte(content), &payload); err != nil {
+			return "退款申请暂时无法处理，请稍后重试。"
 		}
-		if payload.Error != "" || payload.Refund == nil {
+		if payload.Error != "" {
 			return "无法提交退款：" + payload.Error
+		}
+		if payload.Refund == nil {
+			return "退款申请暂时无法处理，请稍后重试。"
 		}
 		if payload.Created {
 			return fmt.Sprintf("已为您提交退款申请（退款单 #%d），当前状态：待审批。客服将在后台人工审核，请留意后续通知。", payload.Refund.ID)

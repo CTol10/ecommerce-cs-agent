@@ -209,6 +209,34 @@ func TestMockRendersOrderAndRefundResults(t *testing.T) {
 	}
 }
 
+func TestMockRendersToolErrors(t *testing.T) {
+	mock := NewMockClient()
+	ctx := context.Background()
+	cases := []struct {
+		tool    string
+		content string
+		want    string
+	}{
+		{"list_orders", `{"error":"数据库错误"}`, "数据库错误"},
+		{"query_product", `{"error":"数据库错误"}`, "数据库错误"},
+		{"query_order", `{"error":"未找到订单 ORD-9"}`, "未找到订单 ORD-9"},
+		{"create_refund", `{"error":"订单已发货"}`, "订单已发货"},
+	}
+	for _, c := range cases {
+		stream, _ := mock.Chat(ctx, []Message{{Role: RoleTool, Name: c.tool, Content: c.content}}, nil)
+		text, _ := drain(t, stream)
+		if !strings.Contains(text, c.want) {
+			t.Errorf("%s error not surfaced: %q", c.tool, text)
+		}
+	}
+
+	stream, _ := mock.Chat(ctx, []Message{{Role: RoleTool, Name: "list_orders", Content: "not json"}}, nil)
+	text, _ := drain(t, stream)
+	if !strings.Contains(text, "请稍后重试") {
+		t.Fatalf("malformed tool output should be a generic error, got %q", text)
+	}
+}
+
 func TestMockSplitsReplyIntoChunks(t *testing.T) {
 	mock := NewMockClient()
 	stream, _ := mock.Chat(context.Background(), []Message{

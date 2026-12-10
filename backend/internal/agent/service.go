@@ -63,6 +63,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	}
 
 	var reply strings.Builder
+	executedTools := false
 	for step := 0; step < s.maxSteps; step++ {
 		stream, err := s.client.Chat(ctx, messages, s.tools)
 		if err != nil {
@@ -97,6 +98,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 		if len(calls) == 0 {
 			break
 		}
+		executedTools = true
 		messages = append(messages, Message{Role: RoleAssistant, Content: content.String(), ToolCalls: calls})
 		for _, call := range calls {
 			result := s.runTool(ctx, conv.CustomerID, call)
@@ -110,7 +112,17 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	}
 
 	if reply.Len() == 0 {
-		return "", ErrNoReply
+		// 工具可能已执行（例如退款单已创建）；不能对顾客谎报失败。
+		if !executedTools {
+			return "", ErrNoReply
+		}
+		const fallback = "已为您处理，请稍候查看结果。"
+		reply.WriteString(fallback)
+		if emit != nil {
+			if err := emit(fallback); err != nil {
+				return reply.String(), err
+			}
+		}
 	}
 	if _, err := s.repo.AddMessage(ctx, conversationID, store.RoleAgent, reply.String()); err != nil {
 		return reply.String(), err

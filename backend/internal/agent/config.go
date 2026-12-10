@@ -52,6 +52,7 @@ func NewClient(cfg Config, httpClient *http.Client) LLMClient {
 }
 
 // loadDotEnvFiles 从当前目录向上查找 .env 并加载；不覆盖已存在的进程环境变量。
+// 查找到仓库根（.git 所在目录）即停止，避免误读无关父目录的 .env。
 func loadDotEnvFiles() {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -61,6 +62,9 @@ func loadDotEnvFiles() {
 		if f, err := os.Open(filepath.Join(dir, ".env")); err == nil {
 			parseDotEnv(f)
 			_ = f.Close()
+		}
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			break
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
