@@ -105,14 +105,6 @@ func toRefundViewDTO(v store.RefundView) refundDTO {
 	}
 }
 
-func toRefundDTO(r domain.Refund) refundDTO {
-	return refundDTO{
-		ID: r.ID, OrderID: r.OrderID, CustomerID: r.CustomerID,
-		Reason: string(r.Reason), Status: string(r.Status),
-		RejectReason: r.RejectReason, DecidedBy: r.DecidedBy,
-	}
-}
-
 func formatTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }

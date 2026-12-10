@@ -12,6 +12,9 @@ import (
 )
 
 func main() {
+	// 先加载 .env（向上查找），ADDR/DB_PATH/DEEPSEEK_* 都可写在 .env 中。
+	cfg := agent.LoadConfig()
+
 	addr := os.Getenv("ADDR")
 	if addr == "" {
 		addr = ":8080"
@@ -27,7 +30,6 @@ func main() {
 	}
 	defer func() { _ = st.Close() }()
 
-	cfg := agent.LoadConfig()
 	client := agent.NewClient(cfg, nil)
 	if cfg.APIKey == "" {
 		log.Printf("LLM: mock mode (DEEPSEEK_API_KEY not set)")

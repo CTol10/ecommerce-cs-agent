@@ -169,6 +169,9 @@ func TestOrders(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodGet, "/api/orders", nil); rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 without customer_id, got %d", rec.Code)
 	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/orders?customer_id=9999", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown customer, got %d", rec.Code)
+	}
 	rec := doJSON(t, h, http.MethodGet, "/api/orders?customer_id=1", nil)
 	payload := decode[struct {
 		Orders []orderDTO `json:"orders"`
@@ -230,6 +233,9 @@ func TestRefundApproveFlow(t *testing.T) {
 	if approved.Refund.Status != "approved" || approved.Refund.DecidedBy != "agent-01" {
 		t.Fatalf("unexpected approved refund: %+v", approved.Refund)
 	}
+	if approved.Refund.DecidedAt == nil || approved.Refund.OrderNo != "ORD-1001" || approved.Refund.CreatedAt == "" {
+		t.Fatalf("approve response missing view fields: %+v", approved.Refund)
+	}
 
 	updated, err := st.GetOrder(ctx, order.ID)
 	if err != nil || updated.Status != domain.OrderRefunded {
@@ -282,6 +288,27 @@ func TestNotFoundAndInvalidIDs(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/api/refunds/999/approve", map[string]any{"decided_by": "x"}); rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", rec.Code)
+	}
+}
+
+func TestUnknownRouteUsesJSONError(t *testing.T) {
+	_, h := newTestAPI(t)
+	rec := doJSON(t, h, http.MethodGet, "/api/refund", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", rec.Code)
+	}
+	payload := decode[errorEnvelope](t, rec)
+	if payload.Error.Code != "not_found" || payload.Error.Message == "" {
+		t.Fatalf("unexpected error payload: %+v", payload)
+	}
+
+	rec = doJSON(t, h, http.MethodDelete, "/api/customers", nil)
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("expected 405, got %d", rec.Code)
+	}
+	payload = decode[errorEnvelope](t, rec)
+	if payload.Error.Code != "method_not_allowed" {
+		t.Fatalf("unexpected error payload: %+v", payload)
 	}
 }
 

@@ -21,7 +21,8 @@
 | HTTP | code | 含义 |
 |---|---|---|
 | 400 | `bad_request` | 参数缺失/非法 |
-| 404 | `not_found` | 资源不存在 |
+| 404 | `not_found` | 资源或接口不存在 |
+| 405 | `method_not_allowed` | HTTP 方法不允许 |
 | 409 | `conflict` | 当前状态不允许该操作（如重复审批） |
 | 500 | `internal_error` | 服务器内部错误 |
 
@@ -136,6 +137,8 @@ data: {"type":"done","content":"订单 ORD-1001 当前状态：已支付。"}
 
 `status` ∈ `pending` | `paid` | `shipped` | `delivered` | `completed` | `refunded`。
 
+`customer_id` 必填；顾客不存在时返回 `404`。
+
 ## 商品
 
 ### `GET /api/products?q=跑鞋`
@@ -196,10 +199,24 @@ data: {"type":"done","content":"订单 ORD-1001 当前状态：已支付。"}
 { "decided_by": "客服-01" }
 ```
 
-响应 `200`：
+响应 `200`（退款单联表视图，含刚写入的 `decided_at`）：
 
 ```json
-{ "refund": { "id": 1, "order_id": 1001, "customer_id": 1, "reason": "不想要", "status": "approved", "reject_reason": "", "decided_by": "客服-01", "decided_at": null } }
+{
+  "refund": {
+    "id": 1,
+    "order_id": 1001,
+    "order_no": "ORD-1001",
+    "customer_id": 1,
+    "customer_name": "张小满",
+    "reason": "不想要",
+    "status": "approved",
+    "reject_reason": "",
+    "decided_by": "客服-01",
+    "created_at": "2026-12-10T08:05:00Z",
+    "decided_at": "2026-12-10T08:10:00Z"
+  }
+}
 ```
 
 副作用：订单状态变为 `refunded`。对非 `pending_approval` 退款单再次审批返回 `409`。
@@ -212,4 +229,4 @@ data: {"type":"done","content":"订单 ORD-1001 当前状态：已支付。"}
 { "decided_by": "客服-01", "reject_reason": "理由不充分" }
 ```
 
-响应 `200`：退款单 `status = rejected`，订单状态不变。`decided_by` 与 `reject_reason` 均为必填。
+响应 `200`：退款单 `status = rejected`，订单状态不变；响应体结构与批准一致（含联表视图字段）。`decided_by` 与 `reject_reason` 均为必填。

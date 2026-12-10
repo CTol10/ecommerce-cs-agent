@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"ecommerce-cs-agent/backend/internal/store"
 )
@@ -68,6 +69,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	for step := 0; step < s.maxSteps; step++ {
 		stream, err := s.client.Chat(ctx, messages, s.tools)
 		if err != nil {
+			s.persistPartial(conversationID, reply.String())
 			return reply.String(), err
 		}
 
@@ -80,6 +82,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 			}
 			if recvErr != nil {
 				_ = stream.Close()
+				s.persistPartial(conversationID, reply.String())
 				return reply.String(), recvErr
 			}
 			if chunk.Content != "" {
@@ -88,6 +91,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 				if emit != nil {
 					if err := emit(chunk.Content); err != nil {
 						_ = stream.Close()
+						s.persistPartial(conversationID, reply.String())
 						return reply.String(), err
 					}
 				}
@@ -144,6 +148,17 @@ func toolResultFailed(result string) bool {
 		return true
 	}
 	return payload.Error != ""
+}
+
+// persistPartial 在流式输出中断（客户端断开/超时）时落库已生成的部分回复，
+// 避免会话里只有顾客消息而没有回答。
+func (s *Service) persistPartial(conversationID int64, text string) {
+	if text == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, _ = s.repo.AddMessage(ctx, conversationID, store.RoleAgent, text)
 }
 
 func (s *Service) runTool(ctx context.Context, customerID int64, call ToolCall) string {

@@ -36,9 +36,12 @@ func (s *Server) handleCreateConversation(w http.ResponseWriter, r *http.Request
 	}
 	// CreateConversation 不联表，补上顾客名。
 	if conv.CustomerName == "" {
-		if full, err := s.store.GetConversation(r.Context(), conv.ID); err == nil {
-			conv = full
+		full, err := s.store.GetConversation(r.Context(), conv.ID)
+		if err != nil {
+			writeServiceError(w, err)
+			return
 		}
+		conv = full
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"conversation": toConversationDTO(conv)})
 }
@@ -87,6 +90,10 @@ func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
 	customerID, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || customerID <= 0 {
 		writeError(w, http.StatusBadRequest, "bad_request", "customer_id 必填")
+		return
+	}
+	if _, err := s.store.GetCustomer(r.Context(), customerID); err != nil {
+		writeServiceError(w, err)
 		return
 	}
 	orders, err := s.store.ListOrdersByCustomer(r.Context(), customerID)
@@ -146,12 +153,16 @@ func (s *Server) handleApproveRefund(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "decided_by 必填")
 		return
 	}
-	refund, err := s.store.ApproveRefund(r.Context(), id, body.DecidedBy)
+	if _, err := s.store.ApproveRefund(r.Context(), id, body.DecidedBy); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	view, err := s.store.GetRefundView(r.Context(), id)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"refund": toRefundDTO(refund)})
+	writeJSON(w, http.StatusOK, map[string]any{"refund": toRefundViewDTO(view)})
 }
 
 func (s *Server) handleRejectRefund(w http.ResponseWriter, r *http.Request) {
@@ -174,12 +185,16 @@ func (s *Server) handleRejectRefund(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "decided_by 与 reject_reason 必填")
 		return
 	}
-	refund, err := s.store.RejectRefund(r.Context(), id, body.DecidedBy, body.RejectReason)
+	if _, err := s.store.RejectRefund(r.Context(), id, body.DecidedBy, body.RejectReason); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	view, err := s.store.GetRefundView(r.Context(), id)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"refund": toRefundDTO(refund)})
+	writeJSON(w, http.StatusOK, map[string]any{"refund": toRefundViewDTO(view)})
 }
 
 func pathID(r *http.Request) (int64, bool) {

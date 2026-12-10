@@ -22,10 +22,17 @@ npm run dev
 
 ## 环境变量
 
-配置模板见 `.env.example`。当前后端仅读取进程环境变量 `ADDR`（默认 `:8080`）；`DEEPSEEK_*` 的 `.env` 加载将在 ticket 04 接入。`DEEPSEEK_API_KEY` 为空时自动使用 Mock 客户端，零成本跑通全流程。
+配置模板见 `.env.example`。后端启动时会从当前目录向上查找 `.env`（到仓库根为止），支持：
+
+- `ADDR`：监听地址，默认 `:8080`
+- `DB_PATH`：SQLite 文件路径，默认 `data.db`
+- `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL`：LLM 配置
+
+`DEEPSEEK_API_KEY` 为空时自动使用 Mock 客户端，零成本跑通全流程。
 
 ## 文档
 
+- API 契约：`docs/api.md`
 - 研发流程：`WORKFLOW.md`
 - 领域术语：`GLOSSARY.md`
 - Spec 与 tickets：`.scratch/cs-agent-demo/`
