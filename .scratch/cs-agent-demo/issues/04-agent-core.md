@@ -30,3 +30,5 @@
 Mock 客户端单测（意图分类、工具调用、流式分片）；DeepSeek 客户端测试在无 key 时 `t.Skip`。
 
 ## Comments
+
+- 2026-12-10（来自 ticket 01 review）：后端从 `backend/` 启动，当前不会加载仓库根 `.env`。本 ticket 实现 env 读取时需显式加载 `.env`（如 `godotenv.Load("../.env")`）或调整启动方式，否则 `DEEPSEEK_API_KEY` 不生效，AC8 会静默失败。
