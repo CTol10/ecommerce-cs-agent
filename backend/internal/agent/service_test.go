@@ -143,6 +143,31 @@ func TestHandleRejectsNonPaidRefund(t *testing.T) {
 	}
 }
 
+func TestHandlePersistsPartialReplyOnEmitError(t *testing.T) {
+	svc, st, convID := newAgentFixture(t)
+	chunks := 0
+	_, err := svc.Handle(context.Background(), convID, "我的订单 ORD-1001 到哪了", func(string) error {
+		chunks++
+		return errors.New("client disconnected")
+	})
+	if err == nil {
+		t.Fatal("expected emit error to be returned")
+	}
+	if chunks != 1 {
+		t.Fatalf("expected the first emitted chunk to fail, got %d chunks", chunks)
+	}
+	msgs, listErr := st.ListMessages(context.Background(), convID)
+	if listErr != nil {
+		t.Fatalf("list messages: %v", listErr)
+	}
+	if len(msgs) != 2 {
+		t.Fatalf("expected customer message + partial agent reply, got %d", len(msgs))
+	}
+	if msgs[1].Role != store.RoleAgent || !strings.Contains(msgs[1].Content, "订单") {
+		t.Fatalf("unexpected partial reply: %+v", msgs[1])
+	}
+}
+
 func TestHandleEmptyMessage(t *testing.T) {
 	svc, _, convID := newAgentFixture(t)
 	if _, err := svc.Handle(context.Background(), convID, "   ", nil); !errors.Is(err, ErrEmptyMessage) {
