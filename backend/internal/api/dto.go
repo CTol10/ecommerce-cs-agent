@@ -105,6 +105,15 @@ func toRefundViewDTO(v store.RefundView) refundDTO {
 	}
 }
 
+// toRefundDTO 是审批成功但联表补查失败时的兜底响应（不含 order_no/customer_name/时间）。
+func toRefundDTO(r domain.Refund) refundDTO {
+	return refundDTO{
+		ID: r.ID, OrderID: r.OrderID, CustomerID: r.CustomerID,
+		Reason: string(r.Reason), Status: string(r.Status),
+		RejectReason: r.RejectReason, DecidedBy: r.DecidedBy,
+	}
+}
+
 func formatTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
