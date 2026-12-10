@@ -26,7 +26,7 @@ func (s *Store) ListCustomers(ctx context.Context) ([]Customer, error) {
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []Customer
+	out := make([]Customer, 0)
 	for rows.Next() {
 		var c Customer
 		if err := rows.Scan(&c.ID, &c.Name, &c.Email, &c.Phone); err != nil {
@@ -60,20 +60,21 @@ func (s *Store) FindProducts(ctx context.Context, query string) ([]Product, erro
 	if query == "" {
 		return s.ListProducts(ctx)
 	}
-	if id, err := strconv.ParseInt(query, 10, 64); err == nil {
+	// 只有规范十进制写法才按 ID 精确匹配（"001" 不应被当成 1）。
+	if id, err := strconv.ParseInt(query, 10, 64); err == nil && strconv.FormatInt(id, 10) == query {
 		p, err := s.GetProduct(ctx, id)
-		if errors.Is(err, ErrNotFound) {
-			return nil, nil
+		if err == nil {
+			return []Product{p}, nil
 		}
-		if err != nil {
+		if !errors.Is(err, ErrNotFound) {
 			return nil, err
 		}
-		return []Product{p}, nil
+		// ID 未命中时继续按 SKU / 名称匹配。
 	}
 	return s.queryProducts(ctx,
 		`SELECT id, sku, name, description, price_cents, stock, spec FROM products
-		 WHERE sku = ? COLLATE NOCASE OR name LIKE ? ORDER BY id`,
-		query, "%"+query+"%")
+		 WHERE sku = ? COLLATE NOCASE OR name LIKE ? ESCAPE '\' ORDER BY id`,
+		query, "%"+escapeLike(query)+"%")
 }
 
 func (s *Store) queryProducts(ctx context.Context, query string, args ...any) ([]Product, error) {
@@ -83,7 +84,7 @@ func (s *Store) queryProducts(ctx context.Context, query string, args ...any) ([
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []Product
+	out := make([]Product, 0)
 	for rows.Next() {
 		p, err := scanProduct(rows)
 		if err != nil {
@@ -110,7 +111,8 @@ func (s *Store) GetOrder(ctx context.Context, id int64) (domain.Order, error) {
 // GetOrderByNo 按订单号查询订单。
 func (s *Store) GetOrderByNo(ctx context.Context, orderNo string) (domain.Order, error) {
 	o, err := scanOrder(s.db.QueryRowContext(ctx,
-		`SELECT id, order_no, customer_id, status, total_cents FROM orders WHERE order_no = ?`, orderNo))
+		`SELECT id, order_no, customer_id, status, total_cents FROM orders
+		 WHERE order_no = ? COLLATE NOCASE`, strings.TrimSpace(orderNo)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Order{}, fmt.Errorf("%w: order %s", ErrNotFound, orderNo)
 	}
@@ -121,13 +123,13 @@ func (s *Store) GetOrderByNo(ctx context.Context, orderNo string) (domain.Order,
 func (s *Store) ListOrdersByCustomer(ctx context.Context, customerID int64) ([]domain.Order, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT id, order_no, customer_id, status, total_cents FROM orders
-		 WHERE customer_id = ? ORDER BY created_at DESC, id DESC`, customerID)
+		 WHERE customer_id = ? ORDER BY id DESC`, customerID)
 	if err != nil {
 		return nil, fmt.Errorf("list orders: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []domain.Order
+	out := make([]domain.Order, 0)
 	for rows.Next() {
 		o, err := scanOrder(rows)
 		if err != nil {
@@ -148,7 +150,7 @@ func (s *Store) ListOrderItems(ctx context.Context, orderID int64) ([]OrderItem,
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []OrderItem
+	out := make([]OrderItem, 0)
 	for rows.Next() {
 		var it OrderItem
 		if err := rows.Scan(&it.ID, &it.OrderID, &it.ProductID, &it.Qty, &it.UnitPriceCents); err != nil {
@@ -206,13 +208,13 @@ func (s *Store) ListConversations(ctx context.Context) ([]Conversation, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT c.id, c.customer_id, c.status, c.created_at, cu.name
 		 FROM conversations c JOIN customers cu ON cu.id = c.customer_id
-		 ORDER BY c.created_at DESC, c.id DESC`)
+		 ORDER BY c.id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list conversations: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []Conversation
+	out := make([]Conversation, 0)
 	for rows.Next() {
 		c, err := scanConversation(rows)
 		if err != nil {
@@ -286,7 +288,7 @@ func (s *Store) ListMessages(ctx context.Context, conversationID int64) ([]Messa
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []Message
+	out := make([]Message, 0)
 	for rows.Next() {
 		var m Message
 		var role, created string
@@ -359,13 +361,13 @@ func (s *Store) ListRefunds(ctx context.Context) ([]RefundView, error) {
 		 FROM refunds r
 		 JOIN orders o ON o.id = r.order_id
 		 JOIN customers cu ON cu.id = r.customer_id
-		 ORDER BY r.created_at DESC, r.id DESC`)
+		 ORDER BY r.id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list refunds: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	var out []RefundView
+	out := make([]RefundView, 0)
 	for rows.Next() {
 		var v RefundView
 		var reason, status, created string
@@ -467,13 +469,18 @@ func getPendingRefundByOrder(ctx context.Context, q rowQuerier, orderID int64) (
 	refund, err := scanRefund(q.QueryRowContext(ctx,
 		`SELECT id, order_id, customer_id, reason, status, reject_reason, decided_by
 		 FROM refunds WHERE order_id = ? AND status = 'pending_approval' ORDER BY id DESC LIMIT 1`, orderID))
-	if errors.Is(err, sql.ErrNoRows) {
+	if errors.Is(err, ErrNotFound) {
 		return nil, fmt.Errorf("%w: pending refund for order %d", ErrNotFound, orderID)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("get pending refund: %w", err)
 	}
 	return &refund, nil
+}
+
+// escapeLike 转义 LIKE 通配符，使用户输入按字面匹配（配合 ESCAPE '\'）。
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 func scanRefund(scanner interface{ Scan(...any) error }) (domain.Refund, error) {

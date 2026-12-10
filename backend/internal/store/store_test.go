@@ -120,13 +120,25 @@ func TestFindProducts(t *testing.T) {
 	if err != nil || len(all) < 5 {
 		t.Fatalf("find all: %d err=%v", len(all), err)
 	}
+
+	// 非规范数字不应被当作 ID；LIKE 通配符按字面匹配。
+	if got, err := st.FindProducts(ctx, "001"); err != nil || len(got) != 0 {
+		t.Fatalf("expected no match for 001, got %+v err=%v", got, err)
+	}
+	if got, err := st.FindProducts(ctx, "%"); err != nil || len(got) != 0 {
+		t.Fatalf("expected no match for %%, got %+v err=%v", got, err)
+	}
 }
 
 func TestOrderLookup(t *testing.T) {
 	st := newTestStore(t)
 	ctx := context.Background()
 
-	o := mustOrder(t, st, "ORD-1001")
+	// 订单号查询忽略大小写与首尾空白。
+	o, err := st.GetOrderByNo(ctx, "  ord-1001 ")
+	if err != nil {
+		t.Fatalf("case-insensitive order lookup: %v", err)
+	}
 	if o.Status != domain.OrderPaid {
 		t.Fatalf("expected ORD-1001 paid, got %q", o.Status)
 	}
@@ -149,6 +161,24 @@ func TestOrderLookup(t *testing.T) {
 	}
 	if _, err := st.GetOrder(ctx, 99999); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+}
+
+func TestEmptyListsAreNotNil(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+
+	convs, err := st.ListConversations(ctx)
+	if err != nil || convs == nil || len(convs) != 0 {
+		t.Fatalf("expected empty non-nil conversations, got %+v err=%v", convs, err)
+	}
+	refunds, err := st.ListRefunds(ctx)
+	if err != nil || refunds == nil || len(refunds) != 0 {
+		t.Fatalf("expected empty non-nil refunds, got %+v err=%v", refunds, err)
+	}
+	msgs, err := st.ListMessages(ctx, 1)
+	if err != nil || msgs == nil || len(msgs) != 0 {
+		t.Fatalf("expected empty non-nil messages, got %+v err=%v", msgs, err)
 	}
 }
 
