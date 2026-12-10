@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -20,10 +21,10 @@ type Config struct {
 	Model   string
 }
 
-// LoadConfig 从环境变量读取配置；并尝试加载仓库根目录的 .env，
-// 因为后端通常从 backend/ 启动（见 ticket 04 交接备注）。
+// LoadConfig 从环境变量读取配置；并向上查找加载 .env，
+// 兼容从仓库根或 backend/ 启动，也覆盖 go test 的工作目录。
 func LoadConfig() Config {
-	loadDotEnvFiles("../.env", ".env")
+	loadDotEnvFiles()
 
 	return withDefaults(Config{
 		APIKey:  strings.TrimSpace(os.Getenv("DEEPSEEK_API_KEY")),
@@ -50,15 +51,22 @@ func NewClient(cfg Config, httpClient *http.Client) LLMClient {
 	return NewDeepSeekClient(cfg, httpClient)
 }
 
-// loadDotEnvFiles 依次加载存在的 .env 文件；不覆盖已存在的进程环境变量。
-func loadDotEnvFiles(paths ...string) {
-	for _, path := range paths {
-		f, err := os.Open(path)
-		if err != nil {
-			continue
+// loadDotEnvFiles 从当前目录向上查找 .env 并加载；不覆盖已存在的进程环境变量。
+func loadDotEnvFiles() {
+	dir, err := os.Getwd()
+	if err != nil {
+		return
+	}
+	for depth := 0; depth < 5; depth++ {
+		if f, err := os.Open(filepath.Join(dir, ".env")); err == nil {
+			parseDotEnv(f)
+			_ = f.Close()
 		}
-		parseDotEnv(f)
-		_ = f.Close()
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
 	}
 }
 
@@ -76,11 +84,34 @@ func parseDotEnv(r io.Reader) {
 			continue
 		}
 		key = strings.TrimSpace(key)
-		value = strings.TrimSpace(value)
-		value = strings.Trim(value, `"'`)
+		value = parseDotEnvValue(value)
 		if key == "" || value == "" || os.Getenv(key) != "" {
 			continue
 		}
 		_ = os.Setenv(key, value)
 	}
+}
+
+// parseDotEnvValue 去除引号与行内注释；裸 # 开头的值视为空。
+func parseDotEnvValue(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	if raw[0] == '"' || raw[0] == '\'' {
+		quote := raw[0]
+		if end := strings.IndexByte(raw[1:], quote); end >= 0 {
+			return raw[1 : 1+end]
+		}
+		return strings.Trim(raw, string(quote))
+	}
+	for _, marker := range []string{" #", "\t#"} {
+		if idx := strings.Index(raw, marker); idx >= 0 {
+			raw = strings.TrimSpace(raw[:idx])
+		}
+	}
+	if strings.HasPrefix(raw, "#") {
+		return ""
+	}
+	return raw
 }

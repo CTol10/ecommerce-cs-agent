@@ -9,12 +9,18 @@ import (
 func TestParseDotEnv(t *testing.T) {
 	t.Setenv("AGENT_DOTENV_NEW", "")
 	t.Setenv("AGENT_DOTENV_EXISTING", "keep")
+	t.Setenv("AGENT_DOTENV_INLINE", "")
+	t.Setenv("AGENT_DOTENV_COMMENT_ONLY", "")
+	t.Setenv("AGENT_DOTENV_QUOTED_HASH", "")
 
 	parseDotEnv(strings.NewReader(`
 # comment
 export AGENT_DOTENV_NEW=secret
 AGENT_DOTENV_EXISTING=other
-AGENT_DOTENV_QUOTED="with space"
+AGENT_DOTENV_INLINE=value # 行内注释
+AGENT_DOTENV_COMMENT_ONLY=            # 为空时使用 Mock
+AGENT_DOTENV_QUOTED="a # b"
+AGENT_DOTENV_QUOTED_HASH="with space"
 EMPTY=
 `))
 
@@ -24,8 +30,17 @@ EMPTY=
 	if got := os.Getenv("AGENT_DOTENV_EXISTING"); got != "keep" {
 		t.Fatalf("dotenv must not override existing env, got %q", got)
 	}
-	if got := os.Getenv("AGENT_DOTENV_QUOTED"); got != "with space" {
+	if got := os.Getenv("AGENT_DOTENV_INLINE"); got != "value" {
+		t.Fatalf("expected inline comment stripped, got %q", got)
+	}
+	if got := os.Getenv("AGENT_DOTENV_COMMENT_ONLY"); got != "" {
+		t.Fatalf("expected comment-only value to be empty, got %q", got)
+	}
+	if got := os.Getenv("AGENT_DOTENV_QUOTED_HASH"); got != "with space" {
 		t.Fatalf("expected quotes stripped, got %q", got)
+	}
+	if got := parseDotEnvValue(`"a # b"`); got != "a # b" {
+		t.Fatalf("quoted hash must be preserved, got %q", got)
 	}
 }
 

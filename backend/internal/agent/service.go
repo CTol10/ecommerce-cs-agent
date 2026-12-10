@@ -11,8 +11,12 @@ import (
 	"ecommerce-cs-agent/backend/internal/store"
 )
 
-// ErrEmptyMessage 表示顾客消息为空。
-var ErrEmptyMessage = errors.New("agent: empty message")
+var (
+	// ErrEmptyMessage 表示顾客消息为空。
+	ErrEmptyMessage = errors.New("agent: empty message")
+	// ErrNoReply 表示模型在步数上限内没有产出任何文本。
+	ErrNoReply = errors.New("agent: no reply produced")
+)
 
 // Service 编排一次对话：持久化消息、调用 LLM、执行工具并流式输出。
 type Service struct {
@@ -105,10 +109,11 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 		}
 	}
 
-	if reply.Len() > 0 {
-		if _, err := s.repo.AddMessage(ctx, conversationID, store.RoleAgent, reply.String()); err != nil {
-			return reply.String(), err
-		}
+	if reply.Len() == 0 {
+		return "", ErrNoReply
+	}
+	if _, err := s.repo.AddMessage(ctx, conversationID, store.RoleAgent, reply.String()); err != nil {
+		return reply.String(), err
 	}
 	return reply.String(), nil
 }

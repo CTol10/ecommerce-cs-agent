@@ -115,6 +115,22 @@ func TestHandleRefundFlowIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestHandleFreeTextRefundReason(t *testing.T) {
+	svc, st, convID := newAgentFixture(t)
+	handle(t, svc, convID, "我要退款 ORD-1001")
+	reply, _ := handle(t, svc, convID, "质量太差了")
+	if !strings.Contains(reply, "待审批") {
+		t.Fatalf("expected refund created, got: %s", reply)
+	}
+	refunds, err := st.ListRefunds(context.Background())
+	if err != nil || len(refunds) != 1 {
+		t.Fatalf("expected 1 refund, got %d err=%v", len(refunds), err)
+	}
+	if string(refunds[0].Refund.Reason) != "质量太差了" {
+		t.Fatalf("expected free-text reason, got %q", refunds[0].Refund.Reason)
+	}
+}
+
 func TestHandleRejectsNonPaidRefund(t *testing.T) {
 	svc, st, convID := newAgentFixture(t)
 	reply, _ := handle(t, svc, convID, "我要退款 ORD-1002 不想要")

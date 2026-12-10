@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -86,6 +87,33 @@ func TestDeepSeekAssemblesToolCalls(t *testing.T) {
 	}
 	if calls[0].ID != "call_abc" || calls[0].Name != "query_order" || calls[0].Arguments != `{"order_no":"ORD-1001"}` {
 		t.Fatalf("unexpected tool call: %+v", calls[0])
+	}
+}
+
+func TestDeepSeekNonSSESuccessIsError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"error":{"message":"rate limit"}}`)
+	}))
+	defer srv.Close()
+
+	client := NewDeepSeekClient(Config{APIKey: "test-key", BaseURL: srv.URL}, srv.Client())
+	stream, err := client.Chat(context.Background(), []Message{{Role: RoleUser, Content: "hi"}}, nil)
+	if err != nil {
+		t.Fatalf("chat: %v", err)
+	}
+	if _, recvErr := stream.Recv(); recvErr == nil {
+		t.Fatal("expected an error for a 200 non-SSE response")
+	}
+}
+
+func TestSliceStreamCloseHonored(t *testing.T) {
+	stream := newSliceStream(splitText("你好世界", 1))
+	if err := stream.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if _, err := stream.Recv(); err != io.EOF {
+		t.Fatalf("expected EOF after close, got %v", err)
 	}
 }
 

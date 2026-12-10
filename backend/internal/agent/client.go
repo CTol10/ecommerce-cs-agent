@@ -78,7 +78,7 @@ func newSliceStream(chunks []Chunk) *sliceStream {
 }
 
 func (s *sliceStream) Recv() (Chunk, error) {
-	if s.next >= len(s.chunks) {
+	if s.closed || s.next >= len(s.chunks) {
 		return Chunk{}, io.EOF
 	}
 	c := s.chunks[s.next]

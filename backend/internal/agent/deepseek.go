@@ -173,6 +173,7 @@ type sseStream struct {
 	body     io.ReadCloser
 	scanner  *bufio.Scanner
 	builders map[int]*toolCallBuilder
+	sawData  bool
 	done     bool
 }
 
@@ -189,8 +190,9 @@ func (s *sseStream) Recv() (Chunk, error) {
 		}
 		var ev chatChunk
 		if err := json.Unmarshal([]byte(data), &ev); err != nil {
-			continue
+			return Chunk{}, fmt.Errorf("deepseek: malformed stream event: %w", err)
 		}
+		s.sawData = true
 		if len(ev.Choices) == 0 {
 			continue
 		}
@@ -222,6 +224,9 @@ func (s *sseStream) Recv() (Chunk, error) {
 func (s *sseStream) finish() (Chunk, error) {
 	s.done = true
 	if len(s.builders) == 0 {
+		if !s.sawData {
+			return Chunk{}, fmt.Errorf("deepseek: empty or non-SSE response")
+		}
 		return Chunk{}, io.EOF
 	}
 	indexes := make([]int, 0, len(s.builders))

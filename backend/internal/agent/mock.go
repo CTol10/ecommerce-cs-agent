@@ -15,7 +15,10 @@ type MockClient struct{}
 func NewMockClient() *MockClient { return &MockClient{} }
 
 var (
-	policyKeywords  = []string{"退款政策", "退款规则", "退款规定", "退款流程", "售后政策", "售后规则"}
+	policyKeywords = []string{
+		"退款政策", "退款规则", "退款规定", "退款流程", "售后政策", "售后规则",
+		"退款理由是什么", "退款理由有哪些", "什么理由",
+	}
 	refundKeywords  = []string{"退款", "退钱", "申请退", "不想要", "拍错", "商品问题", "退货"}
 	orderKeywords   = []string{"订单", "物流", "快递", "发货", "到哪", "单号", "签收"}
 	productKeywords = []string{
@@ -66,11 +69,10 @@ func (m *MockClient) Chat(ctx context.Context, messages []Message, _ []Tool) (St
 	}
 
 	intent := currentIntent(messages)
-	allText := allUserText(messages)
 
 	switch intent {
 	case IntentQueryOrder:
-		if orderNo := extractOrderNo(allText); orderNo != "" {
+		if orderNo := latestOrderNo(messages); orderNo != "" {
 			return toolCallStream("query_order", map[string]string{"order_no": orderNo}), nil
 		}
 		return toolCallStream("list_orders", map[string]string{}), nil
@@ -86,11 +88,11 @@ func (m *MockClient) Chat(ctx context.Context, messages []Message, _ []Tool) (St
 		return toolCallStream("refund_policy", map[string]string{}), nil
 
 	case IntentRefund:
-		orderNo := extractOrderNo(allText)
+		orderNo := latestOrderNo(messages)
 		if orderNo == "" {
 			return newSliceStream(splitText("请提供需要退款的订单号（例如 ORD-1001）。", 12)), nil
 		}
-		reason := extractReason(allText)
+		reason := extractReason(lastUserText(messages), pendingQuestionOf(messages) == questionReason)
 		if reason == "" {
 			return newSliceStream(splitText("请说明退款理由，例如：商品问题 / 拍错 / 不想要 / 其他。", 12)), nil
 		}
@@ -118,35 +120,62 @@ func lastUserText(messages []Message) string {
 	return ""
 }
 
-func allUserText(messages []Message) string {
-	var parts []string
-	for _, m := range messages {
-		if m.Role == RoleUser {
-			parts = append(parts, m.Content)
-		}
-	}
-	return strings.Join(parts, "\n")
-}
+type pendingQuestion int
 
-// currentIntent 优先用最后一条用户消息分类；当上一条 Agent 消息在追问信息时，
-// 继承上一轮的意图（用户可能只回复了一个订单号）。
-func currentIntent(messages []Message) Intent {
-	lastUser := lastUserText(messages)
-	if intent := ClassifyIntent(lastUser); intent != IntentChat {
-		return intent
-	}
-	lastAssistant := ""
+const (
+	questionNone pendingQuestion = iota
+	questionOrder
+	questionReason
+	questionProduct
+)
+
+// pendingQuestionOf 识别上一条 Agent 消息是否是 Mock 的追问模板。
+// 只匹配 Mock 自己生成的固定话术，避免把普通回复里的“SKU/订单号”误当成追问。
+func pendingQuestionOf(messages []Message) pendingQuestion {
+	var lastAssistant string
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role == RoleAssistant {
 			lastAssistant = messages[i].Content
 			break
 		}
 	}
-	if !asksForInfo(lastAssistant) {
-		return IntentChat
+	switch {
+	case strings.Contains(lastAssistant, "请说明退款理由"):
+		return questionReason
+	case strings.Contains(lastAssistant, "请提供需要退款的订单号"):
+		return questionOrder
+	case strings.Contains(lastAssistant, "请告诉我商品名称"):
+		return questionProduct
+	default:
+		return questionNone
 	}
+}
+
+// currentIntent 优先用最后一条用户消息分类；当上一条 Agent 消息在追问信息时，
+// 继承上一轮的意图（用户可能只回复了一个订单号或退款理由）。
+func currentIntent(messages []Message) Intent {
+	intent := ClassifyIntent(lastUserText(messages))
+	switch pendingQuestionOf(messages) {
+	case questionReason:
+		// 追问退款理由时，任何非问题的回复都按退款处理（允许自由文本理由）。
+		return IntentRefund
+	case questionOrder, questionProduct:
+		if intent == IntentChat {
+			return previousIntent(messages)
+		}
+	}
+	return intent
+}
+
+// previousIntent 返回最后一条用户消息之前最近的明确意图。
+func previousIntent(messages []Message) Intent {
+	skippedLast := false
 	for i := len(messages) - 1; i >= 0; i-- {
 		if messages[i].Role != RoleUser {
+			continue
+		}
+		if !skippedLast {
+			skippedLast = true
 			continue
 		}
 		if intent := ClassifyIntent(messages[i].Content); intent != IntentChat {
@@ -156,20 +185,24 @@ func currentIntent(messages []Message) Intent {
 	return IntentChat
 }
 
-func asksForInfo(text string) bool {
-	for _, kw := range []string{"订单号", "退款理由", "商品名称", "SKU"} {
-		if strings.Contains(text, kw) {
-			return true
+// latestOrderNo 取对话中最近一次出现的订单号，避免旧订单号覆盖新一轮输入。
+func latestOrderNo(messages []Message) string {
+	for i := len(messages) - 1; i >= 0; i-- {
+		if messages[i].Role != RoleUser {
+			continue
+		}
+		matches := orderNoPattern.FindAllString(messages[i].Content, -1)
+		if len(matches) > 0 {
+			return strings.ToUpper(matches[len(matches)-1])
 		}
 	}
-	return false
+	return ""
 }
 
-func extractOrderNo(text string) string {
-	return strings.ToUpper(orderNoPattern.FindString(text))
-}
-
-func extractReason(text string) string {
+// extractReason 提取退款理由：优先规范枚举；若上一轮在追问理由，
+// 接受当前消息的自由文本，但拒绝问句。
+func extractReason(text string, reasonPending bool) string {
+	text = strings.TrimSpace(text)
 	for _, reason := range []string{"商品问题", "拍错", "不想要", "其他"} {
 		if strings.Contains(text, reason) {
 			return reason
@@ -178,11 +211,27 @@ func extractReason(text string) string {
 	if idx := strings.Index(text, "理由"); idx >= 0 {
 		rest := strings.TrimSpace(text[idx+len("理由"):])
 		rest = strings.TrimLeft(rest, "：:是 ")
-		if rest != "" {
+		if rest != "" && !isQuestion(rest) {
 			return rest
 		}
+		return ""
+	}
+	if reasonPending && text != "" && !isQuestion(text) {
+		return text
 	}
 	return ""
+}
+
+func isQuestion(text string) bool {
+	if strings.ContainsAny(text, "?？") {
+		return true
+	}
+	for _, kw := range []string{"什么", "哪些", "怎么", "吗"} {
+		if strings.Contains(text, kw) {
+			return true
+		}
+	}
+	return false
 }
 
 // productQueryFrom 从最近的用户消息中抽取商品检索词。

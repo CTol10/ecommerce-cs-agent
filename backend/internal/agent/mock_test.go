@@ -69,6 +69,69 @@ func TestMockCallsQueryOrderTool(t *testing.T) {
 	}
 }
 
+func TestMockRefundReasonQuestionDoesNotCreateRefund(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "ORD-1001 退款理由是什么"},
+	}, nil)
+	_, calls := drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "refund_policy" {
+		t.Fatalf("expected refund_policy for a question, got %+v", calls)
+	}
+}
+
+func TestMockUsesLatestOrderNo(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "我的订单 ORD-1001 到哪了"},
+		{Role: RoleAssistant, Content: "订单 ORD-1001 当前状态：已支付。"},
+		{Role: RoleUser, Content: "ORD-1002 到哪了"},
+	}, nil)
+	_, calls := drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "query_order" {
+		t.Fatalf("expected query_order, got %+v", calls)
+	}
+	var args map[string]string
+	_ = json.Unmarshal([]byte(calls[0].Arguments), &args)
+	if args["order_no"] != "ORD-1002" {
+		t.Fatalf("expected latest order ORD-1002, got %q", args["order_no"])
+	}
+}
+
+func TestMockAcceptsFreeTextRefundReason(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "我要退款 ORD-1001"},
+		{Role: RoleAssistant, Content: "请说明退款理由，例如：商品问题 / 拍错 / 不想要 / 其他。"},
+		{Role: RoleUser, Content: "质量太差了"},
+	}, nil)
+	_, calls := drain(t, stream)
+	if len(calls) != 1 || calls[0].Name != "create_refund" {
+		t.Fatalf("expected create_refund, got %+v", calls)
+	}
+	var args map[string]string
+	_ = json.Unmarshal([]byte(calls[0].Arguments), &args)
+	if args["reason"] != "质量太差了" {
+		t.Fatalf("expected free-text reason, got %q", args["reason"])
+	}
+}
+
+func TestMockDoesNotInheritAfterProductAnswer(t *testing.T) {
+	mock := NewMockClient()
+	stream, _ := mock.Chat(context.Background(), []Message{
+		{Role: RoleUser, Content: "这个跑鞋多少钱"},
+		{Role: RoleAssistant, Content: "SKU-SN-003 透气跑鞋：¥459.00，库存 25 件，规格 灰白/42。"},
+		{Role: RoleUser, Content: "谢谢"},
+	}, nil)
+	text, calls := drain(t, stream)
+	if len(calls) != 0 {
+		t.Fatalf("expected plain chat reply, got tool calls %+v", calls)
+	}
+	if strings.Contains(text, "没有找到匹配的商品") {
+		t.Fatalf("unexpected product re-query: %s", text)
+	}
+}
+
 func TestMockListsOrdersWithoutOrderNo(t *testing.T) {
 	mock := NewMockClient()
 	stream, _ := mock.Chat(context.Background(), []Message{
