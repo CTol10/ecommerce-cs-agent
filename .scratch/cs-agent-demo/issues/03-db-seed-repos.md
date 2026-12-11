@@ -1,6 +1,6 @@
 # Ticket 03 — SQLite 建库、种子数据与 repository 层
 
-- Status: `ready-for-agent`
+- Status: `ready-for-human`
 - Type: `task`
 - Blocked by: 02
 
@@ -27,3 +27,11 @@
 repository 集成测试（临时 SQLite 文件）：CRUD、退款单幂等、状态更新。
 
 ## Comments
+
+- 2026-12-10：Agent 实现完成，分支 `feat/03-db-repos`（stacked on `feat/02-refund-domain`，commits `cdd7afb`、`68e98b0`）。
+  - 实现：`modernc.org/sqlite`（纯 Go）建库；7 张表 + `pending_approval` 部分唯一索引；3 顾客 / 5 商品 / 7 订单覆盖全部 6 种状态（含 paid 可退单）；`Open` 幂等建表灌种子。
+  - Repository：顾客/商品（ID/SKU/名称）、订单（号/顾客/明细）、会话与消息、退款单（幂等创建、列表联表、事务性批准/驳回）。
+  - 验收结果：`go test ./...`（domain + store 集成，临时 SQLite 文件）全绿；`go vet`、`go build`、`gofmt -l` 干净；`go mod tidy` 后提交。
+  - 独立 review（medium）：7 项（排序稳定性、nil slice→null、go.mod tidy、订单号大小写、数字商品查询、LIKE 通配符转义、死分支），全部修复并补测试。
+  - low 复审：无发现。
+  - 按用户指示 stacked 推进，等待全部 ticket 完成后统一人工审查与 merge。
