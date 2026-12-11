@@ -388,3 +388,62 @@ func TestApproveRefundMissingID(t *testing.T) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }
+
+func TestConversationTargetRoundTrip(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	conv, err := st.CreateConversation(ctx, 1)
+	if err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+
+	got, err := st.GetConversationTarget(ctx, conv.ID)
+	if err != nil {
+		t.Fatalf("get empty target: %v", err)
+	}
+	if got.OrderNo != "" || got.PendingOrderNo != "" {
+		t.Fatalf("expected empty target, got %+v", got)
+	}
+
+	if err := st.SaveConversationTarget(ctx, conv.ID, "ORD-1002", ""); err != nil {
+		t.Fatalf("save target: %v", err)
+	}
+	got, err = st.GetConversationTarget(ctx, conv.ID)
+	if err != nil {
+		t.Fatalf("get target: %v", err)
+	}
+	if got.OrderNo != "ORD-1002" || got.PendingOrderNo != "" {
+		t.Fatalf("unexpected target: %+v", got)
+	}
+
+	if err := st.SaveConversationTarget(ctx, conv.ID, "ORD-1002", "ORD-1001"); err != nil {
+		t.Fatalf("save pending target: %v", err)
+	}
+	got, err = st.GetConversationTarget(ctx, conv.ID)
+	if err != nil {
+		t.Fatalf("get pending target: %v", err)
+	}
+	if got.OrderNo != "ORD-1002" || got.PendingOrderNo != "ORD-1001" {
+		t.Fatalf("unexpected pending target: %+v", got)
+	}
+
+	// UPSERT：同一会话只有一行，切换后 pending 清空。
+	if err := st.SaveConversationTarget(ctx, conv.ID, "ORD-1001", ""); err != nil {
+		t.Fatalf("switch target: %v", err)
+	}
+	got, err = st.GetConversationTarget(ctx, conv.ID)
+	if err != nil {
+		t.Fatalf("get switched target: %v", err)
+	}
+	if got.OrderNo != "ORD-1001" || got.PendingOrderNo != "" {
+		t.Fatalf("unexpected switched target: %+v", got)
+	}
+
+	var rows int
+	if err := st.db.QueryRow(`SELECT COUNT(*) FROM conversation_targets WHERE conversation_id = ?`, conv.ID).Scan(&rows); err != nil {
+		t.Fatalf("count targets: %v", err)
+	}
+	if rows != 1 {
+		t.Fatalf("expected 1 target row, got %d", rows)
+	}
+}

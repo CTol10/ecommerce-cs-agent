@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -26,8 +25,6 @@ var (
 		"sku", "t恤", "夹克", "跑鞋", "水杯", "双肩包", "背包",
 	}
 )
-
-var orderNoPattern = regexp.MustCompile(`(?i)ORD-[0-9]+`)
 
 // ClassifyIntent 用关键词把用户输入归类到 5 种意图之一。
 func ClassifyIntent(text string) Intent {
@@ -64,7 +61,9 @@ func (m *MockClient) Chat(ctx context.Context, messages []Message, _ []Tool) (St
 	}
 
 	last := messages[len(messages)-1]
-	if last.Role == RoleTool {
+	// set_refund_target 的执行结果不直接回复，而是继续退款流程（追问理由或建单）。
+	targetJustSet := last.Role == RoleTool && last.Name == "set_refund_target"
+	if last.Role == RoleTool && !targetJustSet {
 		return newSliceStream(splitText(renderToolResult(last.Name, last.Content), 12)), nil
 	}
 
@@ -91,6 +90,10 @@ func (m *MockClient) Chat(ctx context.Context, messages []Message, _ []Tool) (St
 		orderNo := latestOrderNo(messages)
 		if orderNo == "" {
 			return newSliceStream(splitText("请提供需要退款的订单号（例如 ORD-1001）。", 12)), nil
+		}
+		// 顾客本轮点名订单号时，先登记聚焦订单，再继续退款流程。
+		if !targetJustSet && strings.Contains(strings.ToUpper(lastUserText(messages)), strings.ToUpper(orderNo)) {
+			return toolCallStream("set_refund_target", map[string]string{"order_no": orderNo}), nil
 		}
 		reason := extractReason(lastUserText(messages), pendingQuestionOf(messages) == questionReason)
 		if reason == "" {

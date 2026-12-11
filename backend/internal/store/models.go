@@ -62,6 +62,14 @@ type Conversation struct {
 	CreatedAt    time.Time
 }
 
+// ConversationTarget 是会话的聚焦订单状态。
+// PendingOrderNo 表示 Agent 已提出、等待顾客确认的切换目标。
+type ConversationTarget struct {
+	ConversationID int64
+	OrderNo        string
+	PendingOrderNo string
+}
+
 // Message 是会话中的一条消息。
 type Message struct {
 	ID             int64
