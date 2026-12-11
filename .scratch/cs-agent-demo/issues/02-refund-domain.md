@@ -1,6 +1,6 @@
 # Ticket 02 — 领域类型与退款校验核心逻辑（TDD）
 
-- Status: `ready-for-agent`
+- Status: `ready-for-human`
 - Type: `task`
 - Blocked by: 01
 
@@ -28,3 +28,10 @@
 **TDD 强制**：`go test ./internal/domain/...` 全绿，覆盖上述三条 AC 及边界。
 
 ## Comments
+
+- 2026-12-10：Agent 实现完成，分支 `feat/02-refund-domain`（stacked on `feat/01-scaffold`，commits `64f3294`、`87d30f3`）。
+  - TDD：先写 17 个测试确认红（编译失败），实现后全绿；review 修复后 22 个测试全绿。
+  - 验收结果：`go test ./internal/domain/...`、`go vet ./...`、`go build ./...` 通过；覆盖 order 全状态拒绝、待审批幂等、批准/驳回流转、订单不匹配、空理由/空审批人。
+  - 独立 review（medium）：1 important（幂等短路未校验订单归属）+ 6 nit，除 CLAUDE.md 过期描述（用户未提交文件，未触碰）外全部修复。
+  - low 复审：无发现。
+  - 状态说明：按用户 2026-12-10 指示，依赖未 merge 的 ticket 通过 stacked branch 推进，全部 ticket 完成后统一人工审查与 merge。
