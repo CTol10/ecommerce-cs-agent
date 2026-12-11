@@ -23,8 +23,8 @@ func TestDeepSeekStreamsContent(t *testing.T) {
 		if req.Model != "test-model" {
 			t.Errorf("unexpected model: %q", req.Model)
 		}
-		if len(req.Tools) != 5 {
-			t.Errorf("expected 5 tool definitions, got %d", len(req.Tools))
+		if len(req.Tools) != 6 {
+			t.Errorf("expected 6 tool definitions, got %d", len(req.Tools))
 		}
 		if !req.Stream {
 			t.Error("expected stream=true")

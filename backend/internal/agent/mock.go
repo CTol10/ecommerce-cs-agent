@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -26,8 +25,6 @@ var (
 		"sku", "t恤", "夹克", "跑鞋", "水杯", "双肩包", "背包",
 	}
 )
-
-var orderNoPattern = regexp.MustCompile(`(?i)ORD-[0-9]+`)
 
 // ClassifyIntent 用关键词把用户输入归类到 5 种意图之一。
 func ClassifyIntent(text string) Intent {

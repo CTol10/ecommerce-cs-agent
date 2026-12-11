@@ -13,6 +13,11 @@ import (
 
 func newAgentFixture(t *testing.T) (*Service, *store.Store, int64) {
 	t.Helper()
+	return newAgentFixtureWithClient(t, NewMockClient())
+}
+
+func newAgentFixtureWithClient(t *testing.T, client LLMClient) (*Service, *store.Store, int64) {
+	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "agent.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -23,7 +28,7 @@ func newAgentFixture(t *testing.T) (*Service, *store.Store, int64) {
 	if err != nil {
 		t.Fatalf("create conversation: %v", err)
 	}
-	return NewService(st, NewMockClient()), st, conv.ID
+	return NewService(st, client), st, conv.ID
 }
 
 func handle(t *testing.T, svc *Service, convID int64, text string) (string, int) {

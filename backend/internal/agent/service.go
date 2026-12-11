@@ -56,9 +56,18 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	if err != nil {
 		return "", err
 	}
+	customerMessages := customerTexts(history)
+
+	target, err := s.repo.GetConversationTarget(ctx, conversationID)
+	if err != nil {
+		return "", err
+	}
+	if target, err = applyPendingTarget(ctx, s.repo, conversationID, userText, target); err != nil {
+		return "", err
+	}
 
 	messages := make([]Message, 0, len(history)+1)
-	messages = append(messages, Message{Role: RoleSystem, Content: systemPrompt(conv)})
+	messages = append(messages, Message{Role: RoleSystem, Content: systemPrompt(conv, target.OrderNo)})
 	for _, m := range history {
 		messages = append(messages, Message{Role: chatRole(m.Role), Content: m.Content})
 	}
@@ -106,7 +115,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 		executedTools = true
 		messages = append(messages, Message{Role: RoleAssistant, Content: content.String(), ToolCalls: calls})
 		for _, call := range calls {
-			result := s.runTool(ctx, conv.CustomerID, call)
+			result := s.runTool(ctx, conv, customerMessages, call)
 			lastToolResult = result
 			messages = append(messages, Message{
 				Role:       RoleTool,
@@ -161,7 +170,7 @@ func (s *Service) persistPartial(conversationID int64, text string) {
 	_, _ = s.repo.AddMessage(ctx, conversationID, store.RoleAgent, text)
 }
 
-func (s *Service) runTool(ctx context.Context, customerID int64, call ToolCall) string {
+func (s *Service) runTool(ctx context.Context, conv store.Conversation, customerMessages []string, call ToolCall) string {
 	fn, ok := s.exec[call.Name]
 	if !ok {
 		return errorJSON("未知工具：" + call.Name)
@@ -170,7 +179,11 @@ func (s *Service) runTool(ctx context.Context, customerID int64, call ToolCall) 
 	if strings.TrimSpace(args) == "" {
 		args = "{}"
 	}
-	return fn(ctx, customerID, json.RawMessage(args))
+	return fn(ctx, toolContext{
+		CustomerID:       conv.CustomerID,
+		ConversationID:   conv.ID,
+		CustomerMessages: customerMessages,
+	}, json.RawMessage(args))
 }
 
 func chatRole(role store.MessageRole) string {
@@ -184,12 +197,21 @@ func chatRole(role store.MessageRole) string {
 	}
 }
 
-func systemPrompt(conv store.Conversation) string {
+func systemPrompt(conv store.Conversation, targetOrderNo string) string {
+	target := "未设定"
+	if targetOrderNo != "" {
+		target = targetOrderNo
+	}
 	return fmt.Sprintf(`你是电商店铺的客服 Agent，只处理询单与仅退款：
 - 询单：订单状态与明细、商品价格/库存/规格、退款政策。
 - 退款：仅「已支付且未发货」订单可全额退款；不支持部分退款与退货退款。
 - 退款必须经人工审批，不得承诺即时到账。
 - 不索取或输出支付凭证、银行卡等敏感信息。
 - 用简洁、友好的中文回答。
-当前顾客：%s（ID %d）。`, conv.CustomerName, conv.CustomerID)
+当前顾客：%s（ID %d）。
+当前聚焦订单：%s。
+- 退款只能针对当前聚焦订单。顾客点名订单号时，可直接通过 set_refund_target 设定聚焦订单；顾客只说「最贵的/那个」时，通过 set_refund_target 提出候选聚焦订单（顾客确认后才生效），并在回复中写出订单号、金额与状态。
+- 聚焦订单变更：若当前聚焦订单不可退、需要改退其它订单，必须先调用 set_refund_target 发起切换，并等待顾客明确确认；不得在同一轮直接退其它订单，也不得替顾客假设确认。
+- 如果你在回复中建议顾客改退另一笔订单，必须先在本轮调用 set_refund_target 登记该订单；回复中请顾客确认的订单，必须与登记的候选订单一致。
+- 退款提交前，回复中必须明确写出当前聚焦订单号与金额。`, conv.CustomerName, conv.CustomerID, target)
 }

@@ -80,6 +80,12 @@ var schema = []string{
 		status TEXT NOT NULL DEFAULT 'open',
 		created_at TEXT NOT NULL
 	)`,
+	`CREATE TABLE IF NOT EXISTS conversation_targets (
+		conversation_id INTEGER PRIMARY KEY REFERENCES conversations(id),
+		target_order_no TEXT NOT NULL DEFAULT '',
+		pending_order_no TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL
+	)`,
 	`CREATE TABLE IF NOT EXISTS messages (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		conversation_id INTEGER NOT NULL REFERENCES conversations(id),

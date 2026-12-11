@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"ecommerce-cs-agent/backend/internal/domain"
@@ -14,7 +15,14 @@ import (
 const refundPolicyText = "退款政策：仅支持「已支付且未发货」订单的**全额仅退款**，不支持部分退款与退货退款。" +
 	"申请时需填写退款理由，并提交人工客服审批：审批通过后订单状态变为已退款，驳回则订单保持不变。"
 
-type toolFunc func(ctx context.Context, customerID int64, args json.RawMessage) string
+// toolContext 是工具执行时可用的会话上下文。
+type toolContext struct {
+	CustomerID       int64
+	ConversationID   int64
+	CustomerMessages []string
+}
+
+type toolFunc func(ctx context.Context, tc toolContext, args json.RawMessage) string
 
 func toolDefinitions() []Tool {
 	return []Tool{
@@ -51,8 +59,19 @@ func toolDefinitions() []Tool {
 			Parameters:  json.RawMessage(`{"type": "object", "properties": {}}`),
 		},
 		{
+			Name:        "set_refund_target",
+			Description: "设定当前退款聚焦订单。顾客未点名订单号时只登记待确认的候选订单，不会立即生效；顾客确认前不得调用 create_refund。",
+			Parameters: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"order_no": {"type": "string", "description": "要聚焦或切换到的订单号，例如 ORD-1001"}
+				},
+				"required": ["order_no"]
+			}`),
+		},
+		{
 			Name:        "create_refund",
-			Description: "为订单发起全额仅退款申请（仅 paid 订单可用，提交后等待人工审批）。",
+			Description: "为当前聚焦订单发起全额仅退款申请（仅 paid 订单可用，提交后等待人工审批）。",
 			Parameters: json.RawMessage(`{
 				"type": "object",
 				"properties": {
@@ -67,7 +86,7 @@ func toolDefinitions() []Tool {
 
 func newToolset(repo *store.Store) map[string]toolFunc {
 	return map[string]toolFunc{
-		"query_order": func(ctx context.Context, customerID int64, args json.RawMessage) string {
+		"query_order": func(ctx context.Context, tc toolContext, args json.RawMessage) string {
 			var in struct {
 				OrderNo string `json:"order_no"`
 			}
@@ -85,7 +104,7 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			if err != nil {
 				return errorJSON("订单查询失败，请稍后重试")
 			}
-			if order.CustomerID != customerID {
+			if order.CustomerID != tc.CustomerID {
 				return errorJSON("该订单不属于当前顾客")
 			}
 
@@ -115,8 +134,8 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			})
 		},
 
-		"list_orders": func(ctx context.Context, customerID int64, _ json.RawMessage) string {
-			orders, err := repo.ListOrdersByCustomer(ctx, customerID)
+		"list_orders": func(ctx context.Context, tc toolContext, _ json.RawMessage) string {
+			orders, err := repo.ListOrdersByCustomer(ctx, tc.CustomerID)
 			if err != nil {
 				return errorJSON("订单查询失败，请稍后重试")
 			}
@@ -127,7 +146,7 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			return mustJSON(map[string]any{"orders": out})
 		},
 
-		"query_product": func(ctx context.Context, _ int64, args json.RawMessage) string {
+		"query_product": func(ctx context.Context, _ toolContext, args json.RawMessage) string {
 			var in struct {
 				Query string `json:"query"`
 			}
@@ -152,11 +171,59 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			return mustJSON(map[string]any{"products": out})
 		},
 
-		"refund_policy": func(context.Context, int64, json.RawMessage) string {
+		"refund_policy": func(context.Context, toolContext, json.RawMessage) string {
 			return mustJSON(map[string]any{"policy": refundPolicyText})
 		},
 
-		"create_refund": func(ctx context.Context, customerID int64, args json.RawMessage) string {
+		"set_refund_target": func(ctx context.Context, tc toolContext, args json.RawMessage) string {
+			orderNo, parseErr := decodeTargetArgs(args)
+			if parseErr != nil {
+				return errorJSON(parseErr.Error())
+			}
+			order, err := repo.GetOrderByNo(ctx, orderNo)
+			if errors.Is(err, store.ErrNotFound) {
+				return errorJSON("未找到订单 " + orderNo)
+			}
+			if err != nil {
+				return errorJSON("订单查询失败，请稍后重试")
+			}
+			if order.CustomerID != tc.CustomerID {
+				return errorJSON("该订单不属于当前顾客")
+			}
+
+			target, err := repo.GetConversationTarget(ctx, tc.ConversationID)
+			if err != nil {
+				return errorJSON("读取聚焦订单失败，请稍后重试")
+			}
+			if target.OrderNo == orderNo {
+				if err := repo.SaveConversationTarget(ctx, tc.ConversationID, orderNo, ""); err != nil {
+					return errorJSON("保存聚焦订单失败，请稍后重试")
+				}
+				log.Printf("agent: target set conversation=%d order=%s", tc.ConversationID, orderNo)
+				return mustJSON(map[string]any{"target": orderNo, "pending": ""})
+			}
+			if orderMentioned([]string{lastCustomerMessage(tc.CustomerMessages)}, orderNo) {
+				// 顾客本轮明确点名该订单，视为顾客主动设定/切换，无需二次确认。
+				if err := repo.SaveConversationTarget(ctx, tc.ConversationID, orderNo, ""); err != nil {
+					return errorJSON("保存聚焦订单失败，请稍后重试")
+				}
+				log.Printf("agent: target switched by customer conversation=%d from=%s to=%s", tc.ConversationID, target.OrderNo, orderNo)
+				return mustJSON(map[string]any{"target": orderNo, "pending": ""})
+			}
+			// 顾客没有点名订单号（例如只说「最贵的」）：只能登记待确认，不能直接生效。
+			if err := repo.SaveConversationTarget(ctx, tc.ConversationID, target.OrderNo, orderNo); err != nil {
+				return errorJSON("保存聚焦订单失败，请稍后重试")
+			}
+			log.Printf("agent: target pending conversation=%d current=%s proposed=%s", tc.ConversationID, target.OrderNo, orderNo)
+			return mustJSON(map[string]any{
+				"target":  target.OrderNo,
+				"pending": orderNo,
+				"message": "已记录待确认的聚焦订单，尚未生效。请向顾客说明候选订单是 " + orderNo +
+					"（订单号、金额与状态），并请顾客明确回复确认；不要在确认前调用 create_refund。",
+			})
+		},
+
+		"create_refund": func(ctx context.Context, tc toolContext, args json.RawMessage) string {
 			var in struct {
 				OrderNo string `json:"order_no"`
 				Reason  string `json:"reason"`
@@ -179,8 +246,11 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			if err != nil {
 				return errorJSON("订单查询失败，请稍后重试")
 			}
-			if order.CustomerID != customerID {
+			if order.CustomerID != tc.CustomerID {
 				return errorJSON("该订单不属于当前顾客")
+			}
+			if deny := checkRefundTarget(ctx, repo, tc, in.OrderNo); deny != "" {
+				return deny
 			}
 
 			refund, created, err := repo.CreateRefund(ctx, order.ID, domain.RefundReason(in.Reason))
