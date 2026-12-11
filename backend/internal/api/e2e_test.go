@@ -16,12 +16,14 @@ type sseEvent struct {
 	Message string `json:"message"`
 }
 
-// parseSSE 解析 SSE 响应体，要求恰好一个 done、无 error，且分片内容与最终一致。
+// parseSSE 解析 SSE 响应体，要求多个 delta 分片、恰好一个 done、无 error，
+// 且分片拼接内容与最终一致——既能发现事件格式错误，也能证明回复确实分片流式输出。
 func parseSSE(t *testing.T, body string) string {
 	t.Helper()
 	var deltas strings.Builder
 	var done string
 	doneCount := 0
+	deltaCount := 0
 	for _, block := range strings.Split(body, "\n\n") {
 		block = strings.TrimSpace(block)
 		if block == "" {
@@ -37,6 +39,7 @@ func parseSSE(t *testing.T, body string) string {
 		}
 		switch ev.Type {
 		case "delta":
+			deltaCount++
 			deltas.WriteString(ev.Content)
 		case "done":
 			doneCount++
@@ -46,6 +49,9 @@ func parseSSE(t *testing.T, body string) string {
 		default:
 			t.Fatalf("unexpected SSE event type %q", ev.Type)
 		}
+	}
+	if deltaCount < 2 {
+		t.Fatalf("expected streamed reply to contain multiple delta events, got %d; body=%s", deltaCount, body)
 	}
 	if doneCount != 1 {
 		t.Fatalf("expected exactly one done event, got %d; body=%s", doneCount, body)
@@ -60,6 +66,13 @@ func assertContains(t *testing.T, got, want string) {
 	t.Helper()
 	if !strings.Contains(got, want) {
 		t.Fatalf("reply missing %q: %s", want, got)
+	}
+}
+
+func assertContainsAll(t *testing.T, got string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		assertContains(t, got, want)
 	}
 }
 
@@ -131,7 +144,8 @@ func orderStatus(t *testing.T, h http.Handler, customerID int64, orderNo string)
 	return ""
 }
 
-// TestEndToEndMockInquiryAndRefundApprove 覆盖 AC1/AC2/AC3/AC4（可退）/AC5（批准）/AC6/AC10。
+// TestEndToEndMockInquiryAndRefundApprove 覆盖 AC1/AC2/AC3/AC4（可退）/AC5（批准）/AC6。
+// AC10 的前后端契约一致性由 npm run build 与浏览器人工验收覆盖，API 测试不冒充该结论。
 func TestEndToEndMockInquiryAndRefundApprove(t *testing.T) {
 	_, h := newTestAPI(t)
 
@@ -153,21 +167,15 @@ func TestEndToEndMockInquiryAndRefundApprove(t *testing.T) {
 
 	// AC1：订单状态查询。
 	reply := sendChat(t, h, convID, "我的订单 ORD-1001 到哪了")
-	for _, want := range []string{"ORD-1001", "已支付", "纯棉基础T恤", "¥99.00"} {
-		assertContains(t, reply, want)
-	}
+	assertContainsAll(t, reply, "ORD-1001", "已支付", "纯棉基础T恤", "¥99.00")
 
 	// AC2：商品价格/库存/规格。
 	reply = sendChat(t, h, convID, "这个跑鞋多少钱")
-	for _, want := range []string{"SKU-SN-003", "透气跑鞋", "¥459.00", "库存 25 件", "灰白/42"} {
-		assertContains(t, reply, want)
-	}
+	assertContainsAll(t, reply, "SKU-SN-003", "透气跑鞋", "¥459.00", "库存 25 件", "灰白/42")
 
 	// AC3：退款政策。
 	reply = sendChat(t, h, convID, "你们的退款政策是什么")
-	for _, want := range []string{"全额仅退款", "人工客服审批"} {
-		assertContains(t, reply, want)
-	}
+	assertContainsAll(t, reply, "全额仅退款", "人工客服审批")
 
 	// AC4 正分支：paid 订单先收集理由，再生成待审批退款单。
 	reply = sendChat(t, h, convID, "我要退款 ORD-1001")
@@ -236,7 +244,7 @@ func TestEndToEndMockInquiryAndRefundApprove(t *testing.T) {
 		t.Fatalf("order status = %q, want refunded", status)
 	}
 
-	// 状态更新对顾客可见（AC5/AC10）。
+	// AC5：状态更新对顾客可见。
 	reply = sendChat(t, h, convID, "我的订单 ORD-1001 到哪了")
 	assertContains(t, reply, "已退款")
 
@@ -252,9 +260,7 @@ func TestEndToEndMockRefundReject(t *testing.T) {
 	convID := newConversation(t, h, 2)
 
 	reply := sendChat(t, h, convID, "我的订单 ORD-2002 到哪了")
-	for _, want := range []string{"已支付", "通勤双肩包", "¥189.00"} {
-		assertContains(t, reply, want)
-	}
+	assertContainsAll(t, reply, "已支付", "通勤双肩包", "¥189.00")
 
 	reply = sendChat(t, h, convID, "我要退款 ORD-2002")
 	assertContains(t, reply, "请说明退款理由")
@@ -294,9 +300,7 @@ func TestEndToEndMockNonRefundableRefund(t *testing.T) {
 	convID := newConversation(t, h, 1)
 
 	reply := sendChat(t, h, convID, "我要退款 ORD-1002 不想要")
-	for _, want := range []string{"已发货", "仅退款"} {
-		assertContains(t, reply, want)
-	}
+	assertContainsAll(t, reply, "已发货", "仅退款")
 	if got := listRefunds(t, h); len(got) != 0 {
 		t.Fatalf("non-refundable order must not create a refund, got %+v", got)
 	}
