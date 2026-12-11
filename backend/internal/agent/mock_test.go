@@ -204,19 +204,31 @@ func TestMockRefundNeedsReasonThenCallsTool(t *testing.T) {
 	mock := NewMockClient()
 	ctx := context.Background()
 
+	// 顾客点名订单：先登记聚焦订单。
 	stream, _ := mock.Chat(ctx, []Message{
 		{Role: RoleUser, Content: "我要退款 ORD-1001"},
 	}, nil)
+	_, targetCalls := drain(t, stream)
+	if len(targetCalls) != 1 || targetCalls[0].Name != "set_refund_target" {
+		t.Fatalf("expected set_refund_target, got %+v", targetCalls)
+	}
+
+	history := []Message{
+		{Role: RoleUser, Content: "我要退款 ORD-1001"},
+		{Role: RoleAssistant, ToolCalls: targetCalls},
+		{Role: RoleTool, Name: "set_refund_target", Content: `{"target":"ORD-1001","pending":""}`},
+	}
+	stream, _ = mock.Chat(ctx, history, nil)
 	text, calls := drain(t, stream)
-	if len(calls) != 0 || text == "" {
+	if len(calls) != 0 || !strings.Contains(text, "请说明退款理由") {
 		t.Fatalf("expected a question about reason, got text=%q calls=%+v", text, calls)
 	}
 
-	stream, _ = mock.Chat(ctx, []Message{
-		{Role: RoleUser, Content: "我要退款 ORD-1001"},
-		{Role: RoleAssistant, Content: text},
-		{Role: RoleUser, Content: "不想要"},
-	}, nil)
+	history = append(history,
+		Message{Role: RoleAssistant, Content: text},
+		Message{Role: RoleUser, Content: "不想要"},
+	)
+	stream, _ = mock.Chat(ctx, history, nil)
 	_, calls = drain(t, stream)
 	if len(calls) != 1 || calls[0].Name != "create_refund" {
 		t.Fatalf("expected create_refund, got %+v", calls)

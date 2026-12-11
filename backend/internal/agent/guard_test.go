@@ -31,6 +31,8 @@ func TestIsAffirmative(t *testing.T) {
 		{text: "对的", want: true},
 		{text: "没错", want: true},
 		{text: "可以吗", want: false},
+		{text: "确认一下，退款多久到账", want: false},
+		{text: "想问一下什么时候能退", want: false},
 		{text: "那你帮我进行退款申请吧", want: false},
 		{text: "不用", want: false},
 		{text: "取消", want: false},
@@ -68,6 +70,26 @@ func TestOrderMentioned(t *testing.T) {
 				t.Fatalf("orderMentioned(%v, %q) = %v, want %v", tt.texts, tt.orderNo, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLooksLikeQuestion(t *testing.T) {
+	tests := []struct {
+		text string
+		want bool
+	}{
+		{text: "ORD-1001 是什么状态", want: true},
+		{text: "ORD-1001 到哪了", want: true},
+		{text: "这个可以退吗", want: true},
+		{text: "多久到账？", want: true},
+		{text: "那退 ORD-1001 吧", want: false},
+		{text: "帮我退 ORD-1001", want: false},
+		{text: "就这个", want: false},
+	}
+	for _, tt := range tests {
+		if got := looksLikeQuestion(tt.text); got != tt.want {
+			t.Errorf("looksLikeQuestion(%q) = %v, want %v", tt.text, got, tt.want)
+		}
 	}
 }
 

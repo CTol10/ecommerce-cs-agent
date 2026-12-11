@@ -262,28 +262,23 @@ func scanConversation(scanner interface{ Scan(...any) error }) (Conversation, er
 	return c, err
 }
 
-// GetConversationTarget 返回会话的退款聚焦订单；无记录时返回零值。
+// GetConversationTarget 返回会话的聚焦订单；无记录时返回零值。
 func (s *Store) GetConversationTarget(ctx context.Context, conversationID int64) (ConversationTarget, error) {
 	var t ConversationTarget
-	var updated string
 	err := s.db.QueryRowContext(ctx,
-		`SELECT conversation_id, target_order_no, pending_order_no, updated_at
+		`SELECT conversation_id, target_order_no, pending_order_no
 		 FROM conversation_targets WHERE conversation_id = ?`, conversationID).
-		Scan(&t.ConversationID, &t.OrderNo, &t.PendingOrderNo, &updated)
+		Scan(&t.ConversationID, &t.OrderNo, &t.PendingOrderNo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ConversationTarget{ConversationID: conversationID}, nil
 	}
 	if err != nil {
 		return ConversationTarget{}, fmt.Errorf("get conversation target: %w", err)
 	}
-	t.UpdatedAt, err = parseTime(updated)
-	if err != nil {
-		return ConversationTarget{}, fmt.Errorf("parse conversation target time: %w", err)
-	}
 	return t, nil
 }
 
-// SaveConversationTarget UPSERT 会话的退款聚焦订单状态。
+// SaveConversationTarget UPSERT 会话的聚焦订单状态。
 func (s *Store) SaveConversationTarget(ctx context.Context, conversationID int64, orderNo, pendingOrderNo string) error {
 	now := time.Now().UTC()
 	_, err := s.db.ExecContext(ctx,

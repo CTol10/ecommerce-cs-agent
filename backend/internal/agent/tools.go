@@ -60,7 +60,7 @@ func toolDefinitions() []Tool {
 		},
 		{
 			Name:        "set_refund_target",
-			Description: "设定当前退款聚焦订单。顾客未点名订单号时只登记待确认的候选订单，不会立即生效；顾客确认前不得调用 create_refund。",
+			Description: "设定当前聚焦订单。顾客未点名订单号时只登记待确认的候选订单，不会立即生效；顾客确认前不得调用 create_refund。",
 			Parameters: json.RawMessage(`{
 				"type": "object",
 				"properties": {
@@ -97,15 +97,9 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			if in.OrderNo == "" {
 				return errorJSON("缺少订单号")
 			}
-			order, err := repo.GetOrderByNo(ctx, in.OrderNo)
-			if errors.Is(err, store.ErrNotFound) {
-				return errorJSON("未找到订单 " + strings.TrimSpace(in.OrderNo))
-			}
+			order, err := loadOwnedOrder(ctx, repo, tc, in.OrderNo)
 			if err != nil {
-				return errorJSON("订单查询失败，请稍后重试")
-			}
-			if order.CustomerID != tc.CustomerID {
-				return errorJSON("该订单不属于当前顾客")
+				return errorJSON(err.Error())
 			}
 
 			items, err := repo.ListOrderItems(ctx, order.ID)
@@ -180,15 +174,8 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			if parseErr != nil {
 				return errorJSON(parseErr.Error())
 			}
-			order, err := repo.GetOrderByNo(ctx, orderNo)
-			if errors.Is(err, store.ErrNotFound) {
-				return errorJSON("未找到订单 " + orderNo)
-			}
-			if err != nil {
-				return errorJSON("订单查询失败，请稍后重试")
-			}
-			if order.CustomerID != tc.CustomerID {
-				return errorJSON("该订单不属于当前顾客")
+			if _, err := loadOwnedOrder(ctx, repo, tc, orderNo); err != nil {
+				return errorJSON(err.Error())
 			}
 
 			target, err := repo.GetConversationTarget(ctx, tc.ConversationID)
@@ -202,8 +189,9 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 				log.Printf("agent: target set conversation=%d order=%s", tc.ConversationID, orderNo)
 				return mustJSON(map[string]any{"target": orderNo, "pending": ""})
 			}
-			if orderMentioned([]string{lastCustomerMessage(tc.CustomerMessages)}, orderNo) {
-				// 顾客本轮明确点名该订单，视为顾客主动设定/切换，无需二次确认。
+			latest := lastCustomerMessage(tc.CustomerMessages)
+			if orderMentioned([]string{latest}, orderNo) && !looksLikeQuestion(latest) {
+				// 顾客本轮明确点名要退该订单（不是询问），视为顾客主动设定/切换，无需二次确认。
 				if err := repo.SaveConversationTarget(ctx, tc.ConversationID, orderNo, ""); err != nil {
 					return errorJSON("保存聚焦订单失败，请稍后重试")
 				}
@@ -239,18 +227,12 @@ func newToolset(repo *store.Store) map[string]toolFunc {
 			if in.Reason == "" {
 				return errorJSON("请提供退款理由")
 			}
-			order, err := repo.GetOrderByNo(ctx, in.OrderNo)
-			if errors.Is(err, store.ErrNotFound) {
-				return errorJSON("未找到订单 " + in.OrderNo)
-			}
+			order, err := loadOwnedOrder(ctx, repo, tc, in.OrderNo)
 			if err != nil {
-				return errorJSON("订单查询失败，请稍后重试")
+				return errorJSON(err.Error())
 			}
-			if order.CustomerID != tc.CustomerID {
-				return errorJSON("该订单不属于当前顾客")
-			}
-			if deny := checkRefundTarget(ctx, repo, tc, in.OrderNo); deny != "" {
-				return deny
+			if err := checkRefundTarget(ctx, repo, tc, in.OrderNo); err != nil {
+				return errorJSON(err.Error())
 			}
 
 			refund, created, err := repo.CreateRefund(ctx, order.ID, domain.RefundReason(in.Reason))
@@ -303,6 +285,21 @@ type refundOut struct {
 	OrderNo string `json:"order_no"`
 	Reason  string `json:"reason"`
 	Status  string `json:"status"`
+}
+
+// loadOwnedOrder 查询订单并校验归属，复用各工具的错误文案。
+func loadOwnedOrder(ctx context.Context, repo *store.Store, tc toolContext, orderNo string) (domain.Order, error) {
+	order, err := repo.GetOrderByNo(ctx, orderNo)
+	if errors.Is(err, store.ErrNotFound) {
+		return domain.Order{}, fmt.Errorf("未找到订单 %s", orderNo)
+	}
+	if err != nil {
+		return domain.Order{}, errors.New("订单查询失败，请稍后重试")
+	}
+	if order.CustomerID != tc.CustomerID {
+		return domain.Order{}, errors.New("该订单不属于当前顾客")
+	}
+	return order, nil
 }
 
 func errorJSON(msg string) string {

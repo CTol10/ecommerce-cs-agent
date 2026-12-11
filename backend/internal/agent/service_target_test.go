@@ -119,7 +119,7 @@ func TestRefundTargetBlocksImplicitSwitch(t *testing.T) {
 	if target.PendingOrderNo != "ORD-1001" {
 		t.Fatalf("expected pending ORD-1001, got %+v", target)
 	}
-	if !client.hasToolResult("尚未确定退款聚焦订单") {
+	if !client.hasToolResult("尚未确定聚焦订单") {
 		t.Fatalf("expected create_refund to be rejected by target guard")
 	}
 	if !strings.Contains(logs, "allowed=false") || !strings.Contains(logs, "target pending") {
@@ -190,6 +190,49 @@ func TestRefundTargetInitialImplicitRequiresConfirmation(t *testing.T) {
 	}
 	if target := mustTarget(t, st, convID); target.OrderNo != "ORD-1001" || target.PendingOrderNo != "" {
 		t.Fatalf("expected confirmed target ORD-1001, got %+v", target)
+	}
+}
+
+// TestRefundTargetOnlyUsesCurrentTurnMention：历史询单中出现过的订单号不能作为退款授权。
+func TestRefundTargetOnlyUsesCurrentTurnMention(t *testing.T) {
+	_, st, convID := newAgentFixtureWithClient(t, NewMockClient())
+	ctx := context.Background()
+	tc := toolContext{
+		CustomerID:       1,
+		ConversationID:   convID,
+		CustomerMessages: []string{"我的订单 ORD-1001 到哪了", "把最贵的退了"},
+	}
+	if err := checkRefundTarget(ctx, st, tc, "ORD-1001"); err == nil {
+		t.Fatal("historical mention must not authorize a refund")
+	}
+
+	tc.CustomerMessages = []string{"我要退 ORD-1001"}
+	if err := checkRefundTarget(ctx, st, tc, "ORD-1001"); err != nil {
+		t.Fatalf("current-turn mention should authorize: %v", err)
+	}
+}
+
+// TestSetRefundTargetIgnoresQuestions：顾客只是询问订单时，不能立即切换聚焦订单。
+func TestSetRefundTargetIgnoresQuestions(t *testing.T) {
+	svc, st, convID := newAgentFixtureWithClient(t, NewMockClient())
+	ctx := context.Background()
+	conv, err := st.GetConversation(ctx, convID)
+	if err != nil {
+		t.Fatalf("get conversation: %v", err)
+	}
+	call := ToolCall{Name: "set_refund_target", Arguments: `{"order_no":"ORD-1001"}`}
+
+	result := svc.runTool(ctx, conv, []string{"ORD-1001 是什么状态"}, call)
+	if !strings.Contains(result, `"pending":"ORD-1001"`) {
+		t.Fatalf("question should register a pending target, got %s", result)
+	}
+	if target := mustTarget(t, st, convID); target.OrderNo != "" || target.PendingOrderNo != "ORD-1001" {
+		t.Fatalf("question must not switch target, got %+v", target)
+	}
+
+	svc.runTool(ctx, conv, []string{"那退 ORD-1001 吧"}, call)
+	if target := mustTarget(t, st, convID); target.OrderNo != "ORD-1001" || target.PendingOrderNo != "" {
+		t.Fatalf("directive should switch target, got %+v", target)
 	}
 }
 

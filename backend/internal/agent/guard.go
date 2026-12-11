@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"regexp"
@@ -58,7 +59,10 @@ func isAffirmative(text string) bool {
 			return false
 		}
 	}
-	for _, hedge := range []string{"？", "?", "吗", "但是", "不过", "可是", "先问", "想问"} {
+	for _, hedge := range []string{
+		"？", "?", "吗", "但是", "不过", "可是", "先问", "想问", "问一下",
+		"一下", "多久", "什么时候", "怎么",
+	} {
 		if strings.Contains(t, hedge) {
 			return false
 		}
@@ -73,6 +77,16 @@ func isAffirmative(text string) bool {
 		"是的", "对的", "没错", "就这个", "就它", "这个吧", "退吧", "ok", "yes",
 	} {
 		if strings.HasPrefix(t, yes) {
+			return true
+		}
+	}
+	return false
+}
+
+// looksLikeQuestion 用于区分「顾客点名要退」与「顾客只是在问这笔订单」。
+func looksLikeQuestion(text string) bool {
+	for _, cue := range []string{"?", "？", "吗", "什么", "怎么", "哪", "多久", "是否", "是不是"} {
+		if strings.Contains(text, cue) {
 			return true
 		}
 	}
@@ -99,20 +113,20 @@ func lastCustomerMessage(texts []string) string {
 }
 
 // checkRefundTarget 在创建退款单前校验订单与当前聚焦订单一致。
-// 返回非空字符串表示拒绝，内容会作为工具结果回传给模型。
+// 返回非 nil 表示拒绝，错误文案会作为工具结果回传给模型。
 //
-// 兼容路径：尚无聚焦订单、但顾客消息中出现过该订单号时自动设定并放行，
-// 保证 Mock 与「顾客直接点名」的既有流程不需要额外工具调用。
-func checkRefundTarget(ctx context.Context, repo *store.Store, tc toolContext, orderNo string) string {
+// 兼容路径：尚无聚焦订单、但顾客本轮消息点名该订单号时自动设定并放行；
+// 只看本轮，避免历史询单记录被当成退款授权。
+func checkRefundTarget(ctx context.Context, repo *store.Store, tc toolContext, orderNo string) error {
 	target, err := repo.GetConversationTarget(ctx, tc.ConversationID)
 	if err != nil {
-		return errorJSON("读取聚焦订单失败，请稍后重试")
+		return errors.New("读取聚焦订单失败，请稍后重试")
 	}
 
 	allowed := target.OrderNo == orderNo
-	if target.OrderNo == "" && orderMentioned(tc.CustomerMessages, orderNo) {
+	if target.OrderNo == "" && orderMentioned([]string{lastCustomerMessage(tc.CustomerMessages)}, orderNo) {
 		if err := repo.SaveConversationTarget(ctx, tc.ConversationID, orderNo, ""); err != nil {
-			return errorJSON("保存聚焦订单失败，请稍后重试")
+			return errors.New("保存聚焦订单失败，请稍后重试")
 		}
 		log.Printf("agent: target auto-set conversation=%d order=%s", tc.ConversationID, orderNo)
 		target.OrderNo = orderNo
@@ -122,14 +136,14 @@ func checkRefundTarget(ctx context.Context, repo *store.Store, tc toolContext, o
 		tc.ConversationID, tc.CustomerID, orderNo, target.OrderNo, allowed)
 
 	if allowed {
-		return ""
+		return nil
 	}
 	if target.OrderNo == "" {
-		return errorJSON("尚未确定退款聚焦订单。请先确认顾客要退哪一笔订单，并调用 set_refund_target。")
+		return errors.New("尚未确定聚焦订单。请先确认顾客要退哪一笔订单，并调用 set_refund_target。")
 	}
-	return errorJSON(fmt.Sprintf(
+	return fmt.Errorf(
 		"当前聚焦订单是 %s，不能对 %s 创建退款单。如需改退，请先调用 set_refund_target 发起切换并取得顾客确认。",
-		target.OrderNo, orderNo))
+		target.OrderNo, orderNo)
 }
 
 // applyPendingTarget 在进入 LLM 前处理「待确认切换」：
