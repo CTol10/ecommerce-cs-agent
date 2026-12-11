@@ -46,6 +46,12 @@
 
 Coding 前必须同时具备：spec、ticket、正确分支、明确验收标准。实现遵循 `WORKFLOW.md` 的 Gate 1–5：需求确认 → spec → tickets → 测试 → 独立 review → 人类 merge。
 
+## 上下文检索（Feature Map）
+
+- 每次 Coding / Review 前，先读 `docs/feature-map/README.md`，按「按任务找上下文」打开对应的 `fXX-*.md`，只加载最小上下文，不整仓通读。
+- 变更涉及入口、契约、表结构、状态机、配置或测试时，必须在同一 PR 更新对应的功能文档；新增/删除功能时更新 README 索引。未更新视为交付不完整。
+- 更新检查与归档步骤见 `WORKFLOW.md` Phase 4、Phase 6、Phase 8。
+
 ## 违规处理
 
 发现已发生或即将发生的越界操作：立即停止当前动作，保留现场，报告影响与恢复建议；在对应 ticket 的 `## Comments` 记录事件与处理结果。
