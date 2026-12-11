@@ -1,6 +1,6 @@
 # Ticket 09 — 退款聚焦订单（target）与切换确认
 
-- Status: `ready-for-agent`
+- Status: `ready-for-human`
 - Type: `task`
 - Blocked by: 08
 
@@ -45,3 +45,11 @@
 TDD 先行。覆盖：肯定语识别、订单号匹配、target 读写、事故复盘三步流程、顾客主动切换、Mock 回归。
 
 ## Comments
+
+- 2026-12-11：实现并交付，分支 `feat/09-refund-target`（stacked on `feat/08-integration-e2e`，commits `e757b2b` + `7136dce`），PR #17。
+  - 实现：`conversation_targets` 表；`set_refund_target` 工具；`create_refund` 绑定聚焦订单；`Handle` 处理 pending 确认；系统提示词写入 target 规则；Mock 同步；审计日志；GLOSSARY/README/checklist 更新。
+  - 测试：`go test ./... -skip TestDeepSeekClientLive -count=1`、`go vet ./...`、`go build ./...` 全部通过；新增肯定语/提问识别、历史提及不授权、顾客主动切换、初始候选需确认、Mock 回归、失败重试。
+  - Review：Standards + Spec 双轴。已修复 Spec 发现的三个绕过（历史订单号授权退款、泛化/疑问句误判确认、纯询问触发切换）及 Standards 指出的重复订单归属校验、未使用字段、术语漂移。
+  - 真实 LLM 回归（百炼端点，临时 DB `:18081`）：`把最贵的退了` → 候选 ORD-1001；`那你帮我进行退款申请吧` → 不建单（`allowed=false`）；`可以` → 切换并建单（`target confirmed` / `allowed=true`）。
+  - 未处理：退款理由来源校验（模型可能自拟占位理由），已记入 `docs/e2e-checklist.md` 已知限制，按用户要求本轮挂起。
+  - 状态：等待人工审查与 merge（Agent 不自行合并）。
