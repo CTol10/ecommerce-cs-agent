@@ -16,13 +16,13 @@
 
 所有需求必须按以下流程执行，不允许跳过关键节点。
 
-**总流程：** 需求澄清 -> 创建 spec -> 拆分 ticket -> 分支与 Coding -> 测试验证 -> 独立代码审查 -> MR 与交付
+**总流程：** 需求澄清 -> 创建 spec -> 拆分 ticket -> 分支与 Coding -> 测试验证 -> 独立代码审查 -> 更新 Feature Map -> 推送分支与创建 PR -> 人工审查与 Merge -> 归档 Feature Map
 
 ### Phase 1：需求澄清（Requirement）
 
-接收 PRD / 功能需求 -> `/grill-with-docs` 深度讨论并确认：业务目标与场景、功能范围与非目标、核心业务规则、异常场景与边界、验收标准 -> 逐项确认不明点 -> 用户确认后进入下一阶段。领域术语沉淀到 `GLOSSARY.md`，不可逆架构决策记 `docs/adr/`（懒加载：仅在出现新术语或决策时创建）。
+接收 PRD / 功能需求 -> 注入上下文：先读 `docs/feature-map/README.md`，按「按任务找上下文」定位本次需求可能受影响的功能与代码范围（只读 README 索引与命中的 `fXX` 文档，不整仓通读）-> 在开始讨论前，把定位到的上下文范围同步给人类 -> `/grill-with-docs` 深度讨论并确认：业务目标与场景、功能范围与非目标、核心业务规则、异常场景与边界、验收标准 -> 逐项确认不明点 -> 用户确认后进入下一阶段。领域术语沉淀到 `GLOSSARY.md`，不可逆架构决策记 `docs/adr/`（懒加载：仅在出现新术语或决策时创建）。
 
-**Gate 1：需求确认** — 需求目标、功能范围、核心业务规则、验收标准明确，无影响开发的关键歧义。未通过禁止创建任务并 Coding。
+**Gate 1：需求确认** — 需求目标、功能范围、核心业务规则、验收标准明确，且受影响的功能与代码范围已定位并同步给人类；无影响开发的关键歧义。未通过禁止创建任务并 Coding。
 
 ### Phase 2：创建 spec（Spec）
 
@@ -38,27 +38,50 @@
 
 ### Phase 4：分支创建与 Coding（Implementation）
 
-按 ticket 创建/切换开发分支（命名遵循 Git 规范并关联 ticket）-> 阅读 WORKFLOW.md / 开发规范 / spec / ticket / 相关代码 -> 再次执行准入检查 -> `/implement`、`/tdd` 前先切 Plan Mode 出计划并人工确认 -> `/implement` 按 ticket 范围实施，不擅自扩大 -> 记录变更与实现说明。
+按 ticket 创建/切换开发分支（命名遵循 Git 规范并关联 ticket）-> 阅读 WORKFLOW.md / 开发规范 / `docs/feature-map/README.md` 与对应 `fXX-*.md` / spec / ticket / 相关代码（按 map 按需加载，不整仓通读）-> 再次执行准入检查 -> `/implement`、`/tdd` 前先切 Plan Mode 出计划并人工确认 -> `/implement` 按 ticket 范围实施，不擅自扩大 -> 记录变更与实现说明。
+
+**上下文加载：** 先用 `docs/feature-map/README.md` 的「按任务找上下文」定位功能文档，只读对应 `fXX-*.md` 与最小代码上下文；实现完成后，若功能入口、契约、表结构、状态机、配置或测试发生变化，同步更新对应功能文档（新增/删除功能时更新 README 索引）。
 
 **Coding 期间约束：** 核心数值计算/交易/资金安全/评分拦截代码必须 `/tdd` 测试先行，禁止 `/implement` 跳过测试；多 ticket 按 `Blocked by:` 顺序一次只 implement 一个；命名遵循 `GLOSSARY.md` 术语禁止用词漂移；违反已有 ADR 必须显式提示（如 `Contradicts ADR-xxx`）禁止静默覆盖；不得处理 ticket 范围外需求；不得擅改未授权公共接口/业务规则；发现歧义或方案冲突停止并反馈；需新增任务先创建/更新 ticket。
 
 ### Phase 5：测试验证（Testing）
 
-按 ticket 验收标准执行 Lint / Type Check / Unit Test；接口变更跑 API / Integration Test；前后端协作检查接口契约及联调结果 -> 输出测试结果（已执行、通过/失败、未覆盖、遗留问题）。失败返回 Coding 修复后重测。
+按 ticket 验收标准执行 Lint / Type Check / Unit Test；接口变更跑 API / Integration Test；前后端协作检查接口契约及联调结果 -> 输出测试结果（已执行、通过/失败、未覆盖、遗留问题）。失败返回 Coding 修复后重测。同时核对 `docs/feature-map/` 中引用的路径与测试命令是否仍然有效。
 
 **Gate 4：测试通过** — 必须测试已完成，无阻断性失败，结果真实可追溯。
 
 ### Phase 6：独立代码审查（Code Review）
 
-Coding Agent 提交实际 Git Diff -> `/code-review`（独立 Review Agent）审查，须参考 spec/ticket、验收标准、开发规范、Git Diff、测试结果 -> 重点查业务正确性、代码质量、安全性、测试覆盖 -> 输出结果与问题等级，有问题返回 Coding Agent 修复后重测重审。
+Coding Agent 提交实际 Git Diff -> 调用 `/mattpocock-skills:code-review`（独立 Review Agent），以当前分支相对固定点（如 `main` 或上一 ticket 分支）的 diff 为对象，沿两轴并行审查：**Standards**（是否符合仓库开发规范 `AGENTS.md`/`CLAUDE.md` + Fowler 味道基线）与 **Spec**（是否忠实实现对应 spec/ticket，查需求缺失、越界范围、实现错误）。审查参考 spec/ticket、验收标准、开发规范、`docs/feature-map/`、Git Diff、测试结果 -> 输出两轴并肩报告（不合并、不重排），有问题返回 Coding Agent 修复后重测重审。
 
-**Gate 5：Review 通过** — Critical/High 已解决，必要 Medium 已处理或记录，结论与变更一致，已重新验证。
+**Gate 5：Review 通过** — Standards 轴的硬违反已修复、判断性味道已处理或记录；Spec 轴的缺失/越界/实现错误已修复；两轴结论与变更一致，已重新验证。
 
-### Phase 7：MR 与交付（Delivery）
+### Phase 7：推送、PR 与交付（Delivery）
 
-按 ticket 创建 MR（关联 ticket），描述含：实现内容、关联 ticket、测试结果、Review 结果、遗留问题 -> 检查 CI/Pipeline -> 人类最终审查 -> 人工批准后 Merge -> 更新 ticket 状态交付 -> 调用 `/handoff` 导出总结，下个需求开新会话窗口（一需求一窗口）。
+**Code Review 通过后，Agent 的交付动作不是“停在本地”，而是“可审查的远端分支 + PR”。** 每个 ticket 必须依次完成：
 
-**最终 Merge 必须由人类审批，不允许 Agent 擅自合并。**
+1. 提交实现与 ticket 更新到对应 feature 分支。
+2. `git push -u origin <feature-branch>` 推送分支；推送失败必须停止并反馈，不算交付。
+3. 创建 PR（关联 ticket），base 规则：
+   - 首个 ticket：`main`
+   - 其余 ticket：上一个 ticket 的分支（stacked PR）；上游合并后由人类或 Agent 按需 rebase 并调整 base。
+4. PR 描述必须含：实现内容、关联 ticket、测试结果、Review 结果、遗留问题、回滚方式。
+5. 把 PR 链接回填到本地 ticket 的 `## Comments`，状态置为 `ready-for-human`。
+6. 检查 CI / Pipeline，把结果同步到 PR。
+7. 更新 `docs/feature-map/` 对应功能文档与 README 索引（功能入口/契约/表结构/状态机/配置/测试有变化时）并随 PR 提交；若确认无需变更，在 PR 描述中注明原因。
+
+人类最终审查 -> 人工批准后 Merge -> 更新 ticket 状态交付 -> 归档 Feature Map -> 调用 `/handoff` 导出总结，下个需求开新会话窗口（一需求一窗口）。
+
+**最终 Merge 必须由人类审批，不允许 Agent 擅自合并；强制推送、改写已推送历史、直接推 `main` 等危险操作见 `AGENTS.md`，默认先请求批准。**
+
+### Phase 8：归档 Feature Map（Archive）
+
+人类 merge 后执行：
+
+1. 确认本次变更已写入 `docs/feature-map/` 对应 `fXX-*.md`；新增/删除功能时更新 `README.md` 索引。
+2. 在对应功能文档的「最近变更」与 `docs/feature-map/README.md` 的「归档记录」登记日期、feature、ticket/PR。
+3. 不另存快照：`docs/feature-map/` 即长期归档；文档保持一屏内，细节链接代码与 spec。
+4. 若本次交付未改变功能地图（纯重构/文档），在 PR 中注明「map 无需变更」。
 
 ---
 
@@ -103,7 +126,7 @@ Coding Agent 提交实际 Git Diff -> `/code-review`（独立 Review Agent）审
 ## 7. 最终执行原则
 
 ```text
-PRD / 需求输入 -> /grill-with-docs 讨论并澄清需求 -> 人类确认需求 -> /to-spec 生成 spec -> /to-tickets 拆分 tickets -> 检查 ticket / 验收标准 / 依赖 -> 创建并切换 ticket 对应分支 -> /implement Coding -> Testing -> /code-review 独立审查 -> 创建 MR / CI -> 人工审查与批准 -> Merge / 完成交付
+PRD / 需求输入 -> /grill-with-docs 讨论并澄清需求 -> 人类确认需求 -> /to-spec 生成 spec -> /to-tickets 拆分 tickets -> 检查 ticket / 验收标准 / 依赖 -> 创建并切换 ticket 对应分支 -> 按 docs/feature-map 加载上下文 -> /implement Coding -> Testing -> /mattpocock-skills:code-review 独立审查 -> 更新 docs/feature-map -> commit + push + 创建 PR / CI -> 人工审查与批准 -> Merge -> 归档 docs/feature-map / 完成交付
 ```
 
 **核心约束：spec 与 ticket 是 Coding 的任务依据，分支是 Coding 的执行边界，测试和 Review 是交付门禁，人工审批是最终控制点。**
