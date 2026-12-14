@@ -1,0 +1,43 @@
+# Feature Map
+
+按功能检索上下文的索引。一个功能一个文档；`WORKFLOW.md` 启动时先读本页，再按需加载对应 `fXX` 文档，不整仓通读。
+
+## 按任务找上下文
+
+| 任务 | 先读 | 再按需 |
+|---|---|---|
+| 改询单 / 意图识别 / 政策文案 | [F01 询单](f01-inquiry.md) | `agent/tools.go`、`agent/mock.go`、spec §3.3/§4.1 |
+| 改退款规则 / 资金安全 / 审批 | [F02 退款](f02-refund.md) | `domain/refund.go`、`agent/guard.go`、spec §3.2、ticket 02/05/09 |
+| 改会话 / 消息 / SSE / API 契约 | [F03 会话与流式](f03-conversation-sse.md) | `api/sse.go`、`agent/service.go`、`docs/api.md` |
+| 改聊天页 / 客服后台 | [F04 前端页面](f04-frontend-pages.md) | `frontend/src/*.tsx`、`frontend/src/api.ts` |
+| 接真实 LLM / 改种子 / 跑验收 | [F05 平台与验收](f05-platform-acceptance.md) | `agent/deepseek.go`、`store/store.go`、`api/e2e_test.go` |
+
+## 功能索引
+
+| ID | 功能 | 文档 |
+|---|---|---|
+| F01 | 询单：订单 / 商品 / 退款政策 | [f01-inquiry.md](f01-inquiry.md) |
+| F02 | 退款：申请 + 聚焦订单 + 人工审批 | [f02-refund.md](f02-refund.md) |
+| F03 | 会话、消息与 SSE 流式回复 | [f03-conversation-sse.md](f03-conversation-sse.md) |
+| F04 | 前端页面：聊天页 / 客服后台 | [f04-frontend-pages.md](f04-frontend-pages.md) |
+| F05 | 平台与验收：LLM / 数据种子 / 端到端 | [f05-platform-acceptance.md](f05-platform-acceptance.md) |
+
+## 共享上下文
+
+- 领域术语：`GLOSSARY.md`
+- 需求与验收：`docs/plans/cs-agent/spec.md`（§3 业务规则、§4 流程、§6 AC）
+- API 契约：`docs/api.md`
+- 人工验收：`docs/e2e-checklist.md`
+- 启动与配置：`README.md`
+
+## 维护
+
+- 功能入口、契约、表结构、状态机、配置或测试变化时，更新对应 `fXX` 文档；新增/删除功能时更新本索引。
+- 文档控制在一屏内，细节用路径链接，不复制实现。
+- 交付前按 `WORKFLOW.md` Phase 8 归档：更新对应文档并登记变更；纯重构且功能地图未变时，注明「map 无需变更」。
+
+## 归档记录
+
+| 日期 | Feature | Ticket / PR | 变更 |
+|---|---|---|---|
+| 待首次交付归档 | — | — | — |

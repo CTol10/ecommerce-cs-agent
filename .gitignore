@@ -1,0 +1,18 @@
+# Node / frontend
+node_modules/
+dist/
+
+# Secrets
+.env
+
+# Go build output
+bin/
+*.exe
+/backend/backend
+*.test
+
+# SQLite
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3

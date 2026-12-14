@@ -16,6 +16,7 @@
 | 商品 | Product | 可售卖的 SKU，含价格、库存、规格。 |
 | 退款 | Refund | 将「已支付且未发货」订单全额退回（纯模拟，仅改订单状态）。 |
 | 退款单 | Refund Request | Agent 生成的退款申请记录，状态为 pending_approval / approved / rejected。 |
+| 聚焦订单 | Target | 会话中当前锁定的退款对象；退款动作只能作用于它，切换聚焦对象需顾客明确确认。 |
 | 人工审批 | Human Approval | 客服在后台对退款单的批准/驳回操作，是资金安全的人工控制点。 |
 | 订单状态 | Order Status | 订单状态机的取值：pending / paid / shipped / delivered / completed / refunded。 |
 | Mock 降级 | Mock Fallback | 未配置 `DEEPSEEK_API_KEY` 时，用规则+模板替代真实 LLM，保证 demo 零成本可跑通。 |
