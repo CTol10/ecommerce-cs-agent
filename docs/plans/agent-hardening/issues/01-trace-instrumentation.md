@@ -48,3 +48,9 @@ cs-agent 首期（已落地，PR #19）；无新增前置。
 - 分支：`feat/01-agent-traces`（base `main`）。
 - 2026-12-14：Gate 2/3 人工确认通过，置 `ready-for-agent`，开分支 Coding。
 - 刻意不做的：`slog`/OpenTelemetry/traceID 跨层注入、留痕查询 API/UI、原始 DeepSeek payload——均为后续票（见 spec §2.2）。
+- 2026-12-14：独立两轴 review（Standards / Spec）完成。修复项：补 `stream.Recv` 错误路径与 best-effort 写库失败分支的测试；`flush` 移入 `traceRecorder`（去除对整个 `Service` 的依赖）；`newTraceRecorder` 显式接收 tools/model；`addStep` 参数改名避免遮蔽包级 `toolArgs`；补 `docs/feature-map/f06-agent-trace.md` 并登记索引。
+- 已记录的判断性决定：
+  - `ListTracesByConversation`/`ListTraceSteps` 超出票面 `repo.go` 枚举，为 AC1 断言与未来评估数据集读取所需；仅仓库层读取，不暴露 API/UI。
+  - `AddTraceStep` 只返回 `error`：step 主键无消费方，与票面「返回自增 id」字面不符，语义无影响。
+  - trace 在顾客消息落库、聚焦订单解析成功后才开启；此前失败（会话/消息/目标查询失败）不产 trace，与 spec §4「校验通过 → 生成 trace」一致。
+  - 留痕同步写入（本地 SQLite，3s 上限），保证 `Handle` 返回后立即可查；不引入异步队列。

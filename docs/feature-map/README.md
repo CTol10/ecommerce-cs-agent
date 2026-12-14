@@ -11,6 +11,7 @@
 | 改会话 / 消息 / SSE / API 契约 | [F03 会话与流式](f03-conversation-sse.md) | `api/sse.go`、`agent/service.go`、`docs/api.md` |
 | 改聊天页 / 客服后台 | [F04 前端页面](f04-frontend-pages.md) | `frontend/src/*.tsx`、`frontend/src/api.ts` |
 | 接真实 LLM / 改种子 / 跑验收 | [F05 平台与验收](f05-platform-acceptance.md) | `agent/deepseek.go`、`store/store.go`、`api/e2e_test.go` |
+| 排查某轮 Agent 处理 / 改 prompt 效果对比 | [F06 Agent 留痕](f06-agent-trace.md) | `agent/trace.go`、`agent_traces` 表、agent-hardening spec §3.1 |
 
 ## 功能索引
 
@@ -21,11 +22,12 @@
 | F03 | 会话、消息与 SSE 流式回复 | [f03-conversation-sse.md](f03-conversation-sse.md) |
 | F04 | 前端页面：聊天页 / 客服后台 | [f04-frontend-pages.md](f04-frontend-pages.md) |
 | F05 | 平台与验收：LLM / 数据种子 / 端到端 | [f05-platform-acceptance.md](f05-platform-acceptance.md) |
+| F06 | Agent 留痕：每轮处理 trace 落库 | [f06-agent-trace.md](f06-agent-trace.md) |
 
 ## 共享上下文
 
 - 领域术语：`GLOSSARY.md`
-- 需求与验收：`docs/plans/cs-agent/spec.md`（§3 业务规则、§4 流程、§6 AC）
+- 需求与验收：`docs/plans/cs-agent/spec.md`（§3 业务规则、§4 流程、§6 AC）；二期加固 `docs/plans/agent-hardening/spec.md`
 - API 契约：`docs/api.md`
 - 人工验收：`docs/e2e-checklist.md`
 - 启动与配置：`README.md`
