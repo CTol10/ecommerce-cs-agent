@@ -54,4 +54,5 @@
 
 ## 最近变更
 
+- 2026-12-14：cs-agent 首期交付合并（PR #19），本模块随 feature 进入 main。
 - ticket 09：新增聚焦订单 target/pending、`set_refund_target`、切换确认与审计日志；`create_refund` 绑定 target。
