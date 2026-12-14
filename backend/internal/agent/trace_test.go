@@ -17,6 +17,19 @@ func (c errClient) Chat(context.Context, []Message, []Tool) (Stream, error) {
 	return nil, c.err
 }
 
+// errRecvStream 在第一次 Recv 时即返回错误，模拟流式输出中途断开。
+type errRecvStream struct{ err error }
+
+func (s errRecvStream) Recv() (Chunk, error) { return Chunk{}, s.err }
+func (s errRecvStream) Close() error         { return nil }
+
+// errRecvClient 建立流后立刻让 Recv 失败。
+type errRecvClient struct{ err error }
+
+func (c errRecvClient) Chat(context.Context, []Message, []Tool) (Stream, error) {
+	return errRecvStream{err: c.err}, nil
+}
+
 func TestPromptFingerprintStableAndSensitive(t *testing.T) {
 	base := promptFingerprint(systemPromptTemplate, toolDefinitions())
 	if len(base) != 16 {
@@ -191,6 +204,38 @@ func TestHandleWritesTraceOnEmitError(t *testing.T) {
 	if !traces[0].ReplyMessageID.Valid {
 		t.Fatal("expected partial reply to be recorded as reply_message_id")
 	}
+}
+
+func TestHandleWritesTraceOnStreamError(t *testing.T) {
+	svc, st, convID := newAgentFixtureWithClient(t, errRecvClient{err: errors.New("stream broken")})
+	ctx := context.Background()
+
+	if _, err := svc.Handle(ctx, convID, "我的订单到哪了", nil); err == nil {
+		t.Fatal("expected stream error to be returned")
+	}
+
+	traces, err := st.ListTracesByConversation(ctx, convID)
+	if err != nil || len(traces) != 1 {
+		t.Fatalf("expected 1 trace on stream error, got %+v err=%v", traces, err)
+	}
+	if !strings.Contains(traces[0].Error, "stream broken") {
+		t.Fatalf("expected trace error to record stream failure, got %q", traces[0].Error)
+	}
+	if traces[0].ReplyMessageID.Valid {
+		t.Fatalf("expected no reply message when stream fails before content, got %+v", traces[0].ReplyMessageID)
+	}
+}
+
+func TestTraceFlushIsBestEffort(t *testing.T) {
+	svc, st, convID := newAgentFixture(t)
+	trace := newTraceRecorder(convID, 1, svc.tools, "mock")
+	trace.addStep("query_order", `{"order_no":"ORD-1001"}`, `{}`, 0)
+
+	// 关闭数据库模拟留痕写库失败：flush 只告警、不 panic、不向调用方传播错误。
+	if err := st.Close(); err != nil {
+		t.Fatalf("close store: %v", err)
+	}
+	trace.flush(st, store.Message{}, errors.New("boom"))
 }
 
 func TestPersistPartialReturnsMessage(t *testing.T) {

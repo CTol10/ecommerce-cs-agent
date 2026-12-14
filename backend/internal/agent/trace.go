@@ -65,33 +65,35 @@ type traceRecorder struct {
 	steps             []store.AgentTraceStep
 }
 
-func newTraceRecorder(svc *Service, conversationID, customerMessageID int64) *traceRecorder {
+// newTraceRecorder 开启一轮留痕；tools/model 显式传入，记录器不依赖整个 Service。
+func newTraceRecorder(conversationID, customerMessageID int64, tools []Tool, model string) *traceRecorder {
 	return &traceRecorder{
 		traceID:           newTraceID(),
 		conversationID:    conversationID,
 		customerMessageID: customerMessageID,
-		fingerprint:       promptFingerprint(systemPromptTemplate, svc.tools),
-		model:             clientModel(svc.client),
+		fingerprint:       promptFingerprint(systemPromptTemplate, tools),
+		model:             model,
 		startedAt:         time.Now().UTC(),
 	}
 }
 
 // addStep 记录一次工具调用；step_no 按执行顺序自增。
-func (tr *traceRecorder) addStep(toolName, toolArgs, toolResult string, elapsed time.Duration) {
+func (tr *traceRecorder) addStep(toolName, args, toolResult string, elapsed time.Duration) {
 	if tr == nil {
 		return
 	}
 	tr.steps = append(tr.steps, store.AgentTraceStep{
 		StepNo:     len(tr.steps) + 1,
 		ToolName:   toolName,
-		ToolArgs:   toolArgs,
+		ToolArgs:   args,
 		ToolResult: toolResult,
 		DurationMS: elapsed.Milliseconds(),
 	})
 }
 
-// flushTrace 把本轮留痕写入 SQLite。best-effort：写失败只告警，不改变 Handle 的返回值。
-func (s *Service) flushTrace(tr *traceRecorder, replyMessageID store.Message, handleErr error) {
+// flush 把本轮留痕写入 SQLite。best-effort：写失败只告警，不改变 Handle 的返回值。
+// 同步写入：本地 SQLite 端口微秒级，且保证 Handle 返回后留痕立即可查（评估/测试依赖）。
+func (tr *traceRecorder) flush(repo *store.Store, replyMessage store.Message, handleErr error) {
 	if tr == nil {
 		return
 	}
@@ -110,22 +112,22 @@ func (s *Service) flushTrace(tr *traceRecorder, replyMessageID store.Message, ha
 		EndedAt:           endedAt,
 		DurationMS:        endedAt.Sub(tr.startedAt).Milliseconds(),
 	}
-	if replyMessageID.ID != 0 {
+	if replyMessage.ID != 0 {
 		trace.ReplyMessageID.Valid = true
-		trace.ReplyMessageID.Int64 = replyMessageID.ID
+		trace.ReplyMessageID.Int64 = replyMessage.ID
 	}
 	if handleErr != nil {
 		trace.Error = handleErr.Error()
 	}
 
-	id, err := s.repo.CreateTrace(ctx, trace)
+	id, err := repo.CreateTrace(ctx, trace)
 	if err != nil {
 		log.Printf("agent trace: create trace %s (conversation %d): %v", tr.traceID, tr.conversationID, err)
 		return
 	}
 	for _, step := range tr.steps {
 		step.TraceID = id
-		if err := s.repo.AddTraceStep(ctx, step); err != nil {
+		if err := repo.AddTraceStep(ctx, step); err != nil {
 			log.Printf("agent trace: add step %d of trace %s: %v", step.StepNo, tr.traceID, err)
 			return
 		}

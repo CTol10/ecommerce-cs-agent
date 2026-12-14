@@ -68,9 +68,9 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	}
 
 	// 留痕覆盖本轮所有后续早退路径（LLM 失败、流中断、emit 断开、落库失败）。
-	trace := newTraceRecorder(s, conversationID, customerMessage.ID)
+	trace := newTraceRecorder(conversationID, customerMessage.ID, s.tools, clientModel(s.client))
 	var replyMessage store.Message
-	defer func() { s.flushTrace(trace, replyMessage, retErr) }()
+	defer func() { trace.flush(s.repo, replyMessage, retErr) }()
 
 	messages := make([]Message, 0, len(history)+1)
 	messages = append(messages, Message{Role: RoleSystem, Content: systemPrompt(conv, target.OrderNo)})
