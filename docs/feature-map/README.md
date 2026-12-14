@@ -6,35 +6,26 @@
 
 | 任务 | 先读 | 再按需 |
 |---|---|---|
-| 改退款规则 / 资金安全 | [F04 退款申请](f04-refund-request.md)、[F05 审批](f05-refund-approval.md)、`backend/internal/domain/refund.go` | spec §3.2、ticket 02/09 |
-| 改 Agent 对话 / 工具 / 提示词 | [F04 退款申请](f04-refund-request.md)、[F09 LLM 模式](f09-llm-modes.md) | `agent/service.go`、`tools.go`、`guard.go` |
-| 改 HTTP API / 契约 | [F06 会话与 SSE](f06-conversation-sse.md)、`docs/api.md` | `api/handlers.go`、`api/dto.go`、`frontend/src/api.ts` |
-| 改顾客聊天页 | [F07 聊天页](f07-chat-page.md) | `frontend/src/ChatPage.tsx`、`api.ts` |
-| 改客服后台 | [F08 客服后台](f08-console-page.md) | `frontend/src/ConsolePage.tsx` |
-| 接真实 LLM / 改配置 | [F09 LLM 模式](f09-llm-modes.md) | `agent/config.go`、`deepseek.go`、`.env.example` |
-| 改种子数据 / 表结构 | [F10 数据与种子](f10-data-seed.md) | `store/store.go`、`repo.go` |
-| 跑验收 / 回归 | [F11 验收](f11-acceptance.md)、`docs/e2e-checklist.md` | `api/e2e_test.go` |
+| 改询单 / 意图识别 / 政策文案 | [F01 询单](f01-inquiry.md) | `agent/tools.go`、`agent/mock.go`、spec §3.3/§4.1 |
+| 改退款规则 / 资金安全 / 审批 | [F02 退款](f02-refund.md) | `domain/refund.go`、`agent/guard.go`、spec §3.2、ticket 02/05/09 |
+| 改会话 / 消息 / SSE / API 契约 | [F03 会话与流式](f03-conversation-sse.md) | `api/sse.go`、`agent/service.go`、`docs/api.md` |
+| 改聊天页 / 客服后台 | [F04 前端页面](f04-frontend-pages.md) | `frontend/src/*.tsx`、`frontend/src/api.ts` |
+| 接真实 LLM / 改种子 / 跑验收 | [F05 平台与验收](f05-platform-acceptance.md) | `agent/deepseek.go`、`store/store.go`、`api/e2e_test.go` |
 
 ## 功能索引
 
 | ID | 功能 | 文档 |
 |---|---|---|
-| F01 | 询单：订单状态与明细 | [f01-order-inquiry.md](f01-order-inquiry.md) |
-| F02 | 询单：商品价格/库存/规格 | [f02-product-inquiry.md](f02-product-inquiry.md) |
-| F03 | 退款政策咨询 | [f03-refund-policy.md](f03-refund-policy.md) |
-| F04 | 退款申请与聚焦订单 | [f04-refund-request.md](f04-refund-request.md) |
-| F05 | 客服审批（批准/驳回） | [f05-refund-approval.md](f05-refund-approval.md) |
-| F06 | 会话、消息与 SSE 流式回复 | [f06-conversation-sse.md](f06-conversation-sse.md) |
-| F07 | 顾客聊天页 | [f07-chat-page.md](f07-chat-page.md) |
-| F08 | 客服后台 | [f08-console-page.md](f08-console-page.md) |
-| F09 | LLM 模式（Mock / DeepSeek） | [f09-llm-modes.md](f09-llm-modes.md) |
-| F10 | SQLite、种子数据与持久化 | [f10-data-seed.md](f10-data-seed.md) |
-| F11 | 端到端验收与文档 | [f11-acceptance.md](f11-acceptance.md) |
+| F01 | 询单：订单 / 商品 / 退款政策 | [f01-inquiry.md](f01-inquiry.md) |
+| F02 | 退款：申请 + 聚焦订单 + 人工审批 | [f02-refund.md](f02-refund.md) |
+| F03 | 会话、消息与 SSE 流式回复 | [f03-conversation-sse.md](f03-conversation-sse.md) |
+| F04 | 前端页面：聊天页 / 客服后台 | [f04-frontend-pages.md](f04-frontend-pages.md) |
+| F05 | 平台与验收：LLM / 数据种子 / 端到端 | [f05-platform-acceptance.md](f05-platform-acceptance.md) |
 
 ## 共享上下文
 
 - 领域术语：`GLOSSARY.md`
-- 需求与验收：`.scratch/cs-agent-demo/spec.md`（§3 业务规则、§4 流程、§6 AC）
+- 需求与验收：`docs/plans/cs-agent/spec.md`（§3 业务规则、§4 流程、§6 AC）
 - API 契约：`docs/api.md`
 - 人工验收：`docs/e2e-checklist.md`
 - 启动与配置：`README.md`

@@ -1,6 +1,6 @@
 # Spec：电商客服 Agent Demo（MVP）
 
-- Feature：`cs-agent-demo`
+- Feature：`cs-agent`
 - 状态：`ready-for-agent`（Gate 2 已于 2026-12-10 人工确认；JEV 方案已评估并暂缓，不纳入本期）
 - 创建日期：2026-12-10
 
@@ -120,7 +120,7 @@ pending(待支付) → paid(已支付) → shipped(已发货) → delivered(已�
 ```
 /backend          Go 服务
 /frontend         React 应用
-/.scratch         spec / tickets
+/docs/plans       spec / tickets
 /docs/adr         架构决策
 /GLOSSARY.md      领域术语
 ```

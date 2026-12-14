@@ -6,7 +6,7 @@
 - **退款**：仅「已支付且未发货」订单可申请全额退款，必须经客服后台人工审批；批准后订单变为 `refunded`，驳回则订单不变。
   退款流程会锁定**当前聚焦订单（target）**：Agent 不得对其它订单建单；改退另一笔订单必须由顾客主动点名或明确确认，不会静默替换。
 
-后端 Go + SQLite，前端 React。未配置 `DEEPSEEK_API_KEY` 时自动使用 **Mock 客户端**（规则 + 模板），零成本跑通全流程；配置 key 后使用 DeepSeek 真实 LLM。完整需求见 `.scratch/cs-agent-demo/spec.md`。
+后端 Go + SQLite，前端 React。未配置 `DEEPSEEK_API_KEY` 时自动使用 **Mock 客户端**（规则 + 模板），零成本跑通全流程；配置 key 后使用 DeepSeek 真实 LLM。完整需求见 `docs/plans/cs-agent/spec.md`。
 
 ## 技术栈
 
@@ -196,7 +196,7 @@ npm run build      # tsc -b && vite build（前端验收门槛）
 
 ## 相关文档
 
-- Spec 与 tickets：`.scratch/cs-agent-demo/`
+- Spec 与 tickets：`docs/plans/cs-agent/`
 - API 契约：`docs/api.md`
 - 端到端验收清单：`docs/e2e-checklist.md`
 - 研发流程：`WORKFLOW.md`
