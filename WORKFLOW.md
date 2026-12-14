@@ -20,9 +20,9 @@
 
 ### Phase 1：需求澄清（Requirement）
 
-接收 PRD / 功能需求 -> `/grill-with-docs` 深度讨论并确认：业务目标与场景、功能范围与非目标、核心业务规则、异常场景与边界、验收标准 -> 逐项确认不明点 -> 用户确认后进入下一阶段。领域术语沉淀到 `GLOSSARY.md`，不可逆架构决策记 `docs/adr/`（懒加载：仅在出现新术语或决策时创建）。
+接收 PRD / 功能需求 -> 注入上下文：先读 `docs/feature-map/README.md`，按「按任务找上下文」定位本次需求可能受影响的功能与代码范围（只读 README 索引与命中的 `fXX` 文档，不整仓通读）-> 在开始讨论前，把定位到的上下文范围同步给人类 -> `/grill-with-docs` 深度讨论并确认：业务目标与场景、功能范围与非目标、核心业务规则、异常场景与边界、验收标准 -> 逐项确认不明点 -> 用户确认后进入下一阶段。领域术语沉淀到 `GLOSSARY.md`，不可逆架构决策记 `docs/adr/`（懒加载：仅在出现新术语或决策时创建）。
 
-**Gate 1：需求确认** — 需求目标、功能范围、核心业务规则、验收标准明确，无影响开发的关键歧义。未通过禁止创建任务并 Coding。
+**Gate 1：需求确认** — 需求目标、功能范围、核心业务规则、验收标准明确，且受影响的功能与代码范围已定位并同步给人类；无影响开发的关键歧义。未通过禁止创建任务并 Coding。
 
 ### Phase 2：创建 spec（Spec）
 
@@ -52,9 +52,9 @@
 
 ### Phase 6：独立代码审查（Code Review）
 
-Coding Agent 提交实际 Git Diff -> `/code-review`（独立 Review Agent）审查，须参考 spec/ticket、验收标准、开发规范、`docs/feature-map/`、Git Diff、测试结果 -> 重点查业务正确性、代码质量、安全性、测试覆盖，以及 Feature Map 与实际变更是否一致 -> 输出结果与问题等级，有问题返回 Coding Agent 修复后重测重审。
+Coding Agent 提交实际 Git Diff -> 调用 `/mattpocock-skills:code-review`（独立 Review Agent），以当前分支相对固定点（如 `main` 或上一 ticket 分支）的 diff 为对象，沿两轴并行审查：**Standards**（是否符合仓库开发规范 `AGENTS.md`/`CLAUDE.md` + Fowler 味道基线）与 **Spec**（是否忠实实现对应 spec/ticket，查需求缺失、越界范围、实现错误）。审查参考 spec/ticket、验收标准、开发规范、`docs/feature-map/`、Git Diff、测试结果 -> 输出两轴并肩报告（不合并、不重排），有问题返回 Coding Agent 修复后重测重审。
 
-**Gate 5：Review 通过** — Critical/High 已解决，必要 Medium 已处理或记录，结论与变更一致，已重新验证。
+**Gate 5：Review 通过** — Standards 轴的硬违反已修复、判断性味道已处理或记录；Spec 轴的缺失/越界/实现错误已修复；两轴结论与变更一致，已重新验证。
 
 ### Phase 7：推送、PR 与交付（Delivery）
 
@@ -126,7 +126,7 @@ Coding Agent 提交实际 Git Diff -> `/code-review`（独立 Review Agent）审
 ## 7. 最终执行原则
 
 ```text
-PRD / 需求输入 -> /grill-with-docs 讨论并澄清需求 -> 人类确认需求 -> /to-spec 生成 spec -> /to-tickets 拆分 tickets -> 检查 ticket / 验收标准 / 依赖 -> 创建并切换 ticket 对应分支 -> 按 docs/feature-map 加载上下文 -> /implement Coding -> Testing -> /code-review 独立审查 -> 更新 docs/feature-map -> commit + push + 创建 PR / CI -> 人工审查与批准 -> Merge -> 归档 docs/feature-map / 完成交付
+PRD / 需求输入 -> /grill-with-docs 讨论并澄清需求 -> 人类确认需求 -> /to-spec 生成 spec -> /to-tickets 拆分 tickets -> 检查 ticket / 验收标准 / 依赖 -> 创建并切换 ticket 对应分支 -> 按 docs/feature-map 加载上下文 -> /implement Coding -> Testing -> /mattpocock-skills:code-review 独立审查 -> 更新 docs/feature-map -> commit + push + 创建 PR / CI -> 人工审查与批准 -> Merge -> 归档 docs/feature-map / 完成交付
 ```
 
 **核心约束：spec 与 ticket 是 Coding 的任务依据，分支是 Coding 的执行边界，测试和 Review 是交付门禁，人工审批是最终控制点。**
