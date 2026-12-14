@@ -40,8 +40,8 @@ func NewService(repo *store.Store, client LLMClient) *Service {
 }
 
 // Handle 处理一条顾客消息，通过 emit 逐片输出回复，返回完整回复文本。
-// 顾客消息与 Agent 回复均会持久化到会话。
-func (s *Service) Handle(ctx context.Context, conversationID int64, userText string, emit func(string) error) (string, error) {
+// 顾客消息与 Agent 回复均会持久化到会话，每轮处理另落一条结构化留痕（best-effort）。
+func (s *Service) Handle(ctx context.Context, conversationID int64, userText string, emit func(string) error) (replyText string, retErr error) {
 	if strings.TrimSpace(userText) == "" {
 		return "", ErrEmptyMessage
 	}
@@ -49,7 +49,8 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.repo.AddMessage(ctx, conversationID, store.RoleCustomer, userText); err != nil {
+	customerMessage, err := s.repo.AddMessage(ctx, conversationID, store.RoleCustomer, userText)
+	if err != nil {
 		return "", err
 	}
 	history, err := s.repo.ListMessages(ctx, conversationID)
@@ -66,6 +67,11 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 		return "", err
 	}
 
+	// 留痕覆盖本轮所有后续早退路径（LLM 失败、流中断、emit 断开、落库失败）。
+	trace := newTraceRecorder(s, conversationID, customerMessage.ID)
+	var replyMessage store.Message
+	defer func() { s.flushTrace(trace, replyMessage, retErr) }()
+
 	messages := make([]Message, 0, len(history)+1)
 	messages = append(messages, Message{Role: RoleSystem, Content: systemPrompt(conv, target.OrderNo)})
 	for _, m := range history {
@@ -78,7 +84,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	for step := 0; step < s.maxSteps; step++ {
 		stream, err := s.client.Chat(ctx, messages, s.tools)
 		if err != nil {
-			s.persistPartial(conversationID, reply.String())
+			replyMessage, _ = s.persistPartial(conversationID, reply.String())
 			return reply.String(), err
 		}
 
@@ -91,7 +97,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 			}
 			if recvErr != nil {
 				_ = stream.Close()
-				s.persistPartial(conversationID, reply.String())
+				replyMessage, _ = s.persistPartial(conversationID, reply.String())
 				return reply.String(), recvErr
 			}
 			if chunk.Content != "" {
@@ -100,7 +106,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 				if emit != nil {
 					if err := emit(chunk.Content); err != nil {
 						_ = stream.Close()
-						s.persistPartial(conversationID, reply.String())
+						replyMessage, _ = s.persistPartial(conversationID, reply.String())
 						return reply.String(), err
 					}
 				}
@@ -115,7 +121,9 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 		executedTools = true
 		messages = append(messages, Message{Role: RoleAssistant, Content: content.String(), ToolCalls: calls})
 		for _, call := range calls {
+			started := time.Now()
 			result := s.runTool(ctx, conv, customerMessages, call)
+			trace.addStep(call.Name, toolArgs(call.Arguments), result, time.Since(started))
 			lastToolResult = result
 			messages = append(messages, Message{
 				Role:       RoleTool,
@@ -142,7 +150,8 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 			}
 		}
 	}
-	if _, err := s.repo.AddMessage(ctx, conversationID, store.RoleAgent, reply.String()); err != nil {
+	replyMessage, err = s.repo.AddMessage(ctx, conversationID, store.RoleAgent, reply.String())
+	if err != nil {
 		return reply.String(), err
 	}
 	return reply.String(), nil
@@ -160,14 +169,14 @@ func toolResultFailed(result string) bool {
 }
 
 // persistPartial 在流式输出中断（客户端断开/超时）时落库已生成的部分回复，
-// 避免会话里只有顾客消息而没有回答。
-func (s *Service) persistPartial(conversationID int64, text string) {
+// 避免会话里只有顾客消息而没有回答。空文本不落库，返回零值消息。
+func (s *Service) persistPartial(conversationID int64, text string) (store.Message, error) {
 	if text == "" {
-		return
+		return store.Message{}, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, _ = s.repo.AddMessage(ctx, conversationID, store.RoleAgent, text)
+	return s.repo.AddMessage(ctx, conversationID, store.RoleAgent, text)
 }
 
 func (s *Service) runTool(ctx context.Context, conv store.Conversation, customerMessages []string, call ToolCall) string {
@@ -175,15 +184,19 @@ func (s *Service) runTool(ctx context.Context, conv store.Conversation, customer
 	if !ok {
 		return errorJSON("未知工具：" + call.Name)
 	}
-	args := call.Arguments
-	if strings.TrimSpace(args) == "" {
-		args = "{}"
-	}
 	return fn(ctx, toolContext{
 		CustomerID:       conv.CustomerID,
 		ConversationID:   conv.ID,
 		CustomerMessages: customerMessages,
-	}, json.RawMessage(args))
+	}, json.RawMessage(toolArgs(call.Arguments)))
+}
+
+// toolArgs 返回传给工具的参数串：空参数统一为 "{}"，使留痕与实际执行入参一致。
+func toolArgs(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return "{}"
+	}
+	return raw
 }
 
 func chatRole(role store.MessageRole) string {
@@ -197,12 +210,9 @@ func chatRole(role store.MessageRole) string {
 	}
 }
 
-func systemPrompt(conv store.Conversation, targetOrderNo string) string {
-	target := "未设定"
-	if targetOrderNo != "" {
-		target = targetOrderNo
-	}
-	return fmt.Sprintf(`你是电商店铺的客服 Agent，只处理询单与仅退款：
+// systemPromptTemplate 是静态 system prompt 模板；prompt 指纹对它求值，
+// 因此这里只允许放模板文本，动态值一律通过 systemPrompt 渲染，不得内联。
+const systemPromptTemplate = `你是电商店铺的客服 Agent，只处理询单与仅退款：
 - 询单：订单状态与明细、商品价格/库存/规格、退款政策。
 - 退款：仅「已支付且未发货」订单可全额退款；不支持部分退款与退货退款。
 - 退款必须经人工审批，不得承诺即时到账。
@@ -213,5 +223,13 @@ func systemPrompt(conv store.Conversation, targetOrderNo string) string {
 - 退款只能针对当前聚焦订单。顾客点名订单号时，可直接通过 set_refund_target 设定聚焦订单；顾客只说「最贵的/那个」时，通过 set_refund_target 提出候选聚焦订单（顾客确认后才生效），并在回复中写出订单号、金额与状态。
 - 聚焦订单变更：若当前聚焦订单不可退、需要改退其它订单，必须先调用 set_refund_target 发起切换，并等待顾客明确确认；不得在同一轮直接退其它订单，也不得替顾客假设确认。
 - 如果你在回复中建议顾客改退另一笔订单，必须先在本轮调用 set_refund_target 登记该订单；回复中请顾客确认的订单，必须与登记的候选订单一致。
-- 退款提交前，回复中必须明确写出当前聚焦订单号与金额。`, conv.CustomerName, conv.CustomerID, target)
+- 退款提交前，回复中必须明确写出当前聚焦订单号与金额。`
+
+// systemPrompt 渲染本轮 system prompt（模板 + 顾客与聚焦订单等动态值）。
+func systemPrompt(conv store.Conversation, targetOrderNo string) string {
+	target := "未设定"
+	if targetOrderNo != "" {
+		target = targetOrderNo
+	}
+	return fmt.Sprintf(systemPromptTemplate, conv.CustomerName, conv.CustomerID, target)
 }

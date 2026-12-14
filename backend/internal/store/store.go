@@ -107,6 +107,28 @@ var schema = []string{
 	// 幂等兜底：同一订单最多一张待审批退款单。
 	`CREATE UNIQUE INDEX IF NOT EXISTS idx_refunds_one_pending
 		ON refunds(order_id) WHERE status = 'pending_approval'`,
+	`CREATE TABLE IF NOT EXISTS agent_traces (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		trace_id TEXT NOT NULL UNIQUE,
+		conversation_id INTEGER NOT NULL REFERENCES conversations(id),
+		customer_message_id INTEGER NOT NULL REFERENCES messages(id),
+		prompt_fingerprint TEXT NOT NULL DEFAULT '',
+		model TEXT NOT NULL DEFAULT '',
+		reply_message_id INTEGER,
+		error TEXT NOT NULL DEFAULT '',
+		started_at TEXT NOT NULL,
+		ended_at TEXT NOT NULL,
+		duration_ms INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE TABLE IF NOT EXISTS agent_trace_steps (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		trace_id INTEGER NOT NULL REFERENCES agent_traces(id),
+		step_no INTEGER NOT NULL,
+		tool_name TEXT NOT NULL,
+		tool_args TEXT NOT NULL,
+		tool_result TEXT NOT NULL,
+		duration_ms INTEGER NOT NULL DEFAULT 0
+	)`,
 }
 
 func (s *Store) migrate() error {
