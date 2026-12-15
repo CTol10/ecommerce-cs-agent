@@ -22,6 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **退款/资金/状态流转等核心逻辑必须 TDD 先行**（`/tdd`），不得用 `/implement` 跳过测试。
 - 遇到需求歧义、接口契约冲突、ticket 信息缺失、测试无法通过时必须**停止并反馈**，不得跳过门禁。
 - 最终 Merge 必须由人类批准，Agent 不得自行合并。
+- 修改 `AGENTS.md`（Agent 行为宪法）必须先有 ticket 并经人类确认；`WORKFLOW.md`、`docs/agents/`、`docs/feature-map/` 等流程/协作文档的变更不需要 ticket，直接走分支 + PR。
 - 违反已有 ADR 时必须显式标注 `Contradicts ADR-xxx`，禁止静默覆盖。
 
 ## 常用命令

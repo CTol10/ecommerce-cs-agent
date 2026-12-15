@@ -10,6 +10,11 @@
 
 **Coding 准入检查**（每次 Coding 前 MUST 检查）：对应 spec 已创建；对应 ticket 已创建并关联 spec；ticket 有明确任务描述和验收标准；ticket 依赖已确认；当前分支与 ticket 对应；已读开发规范及代码上下文；无未解决阻断。**只有全部满足才能进入 Coding。**
 
+**文档变更的票务要求：**
+
+- 流程与协作文档（`WORKFLOW.md`、`docs/agents/`、`CLAUDE.md`、`docs/feature-map/`）的修改**不需要** spec/ticket：由人类指令直接发起，仍在 feature 分支提交并创建 PR 由人类合并。
+- `AGENTS.md`（Agent 行为宪法）的修改**必须**先有 ticket（写明动机、影响范围、回滚方式），经人类确认后才能实施；ticket 按 Phase 3/7 约定发布为 GitHub Issue 并走 PR。宪法定义 agent 的安全边界，不得以「文档小改」绕过。
+
 ---
 
 ## 2. 标准研发流程
