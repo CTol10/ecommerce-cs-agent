@@ -1,6 +1,6 @@
 # Ticket 02 — 上下文窗口（规则截断 + 事实块）
 
-- Status: `ready-for-agent`
+- Status: `ready-for-human`
 - Type: `task`
 - Blocked by: 01
 
@@ -53,3 +53,4 @@
   - 最新一条消息始终保留（即使单独超预算）；历史以 agent 收尾时保留末条，避免窗口裁空——均为防御性边界，已写入 spec。
   - 补测试：恰好 20 条边界、保护带字符预算、ORD-10010 不误命中、长会话非 paid 拒绝。
   - `promptBlock` 移入 `service.go` 与 prompt 模板同处；删除未使用的预算兜底分支。
+- 2026-12-15：PR [#23](https://github.com/CTol10/ecommerce-cs-agent/pull/23) 已创建（base `main`，01 已先合并），测试与两轴 review 通过，置 `ready-for-human` 等待人工审批合并。
