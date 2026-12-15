@@ -57,6 +57,7 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	if err != nil {
 		return "", err
 	}
+	// 聚焦订单守卫用全量历史：资金安全不能依赖被窗口截断的文本。
 	customerMessages := customerTexts(history)
 
 	target, err := s.repo.GetConversationTarget(ctx, conversationID)
@@ -72,9 +73,15 @@ func (s *Service) Handle(ctx context.Context, conversationID int64, userText str
 	var replyMessage store.Message
 	defer func() { trace.flush(s.repo, replyMessage, retErr) }()
 
-	messages := make([]Message, 0, len(history)+1)
-	messages = append(messages, Message{Role: RoleSystem, Content: systemPrompt(conv, target.OrderNo)})
-	for _, m := range history {
+	window, truncated := buildContext(history, target)
+	var facts *contextFacts
+	if truncated > 0 {
+		extracted := extractFacts(history, truncated)
+		facts = &extracted
+	}
+	messages := make([]Message, 0, len(window)+1)
+	messages = append(messages, Message{Role: RoleSystem, Content: systemPrompt(conv, target.OrderNo, facts)})
+	for _, m := range window {
 		messages = append(messages, Message{Role: chatRole(m.Role), Content: m.Content})
 	}
 
@@ -226,10 +233,15 @@ const systemPromptTemplate = `你是电商店铺的客服 Agent，只处理询�
 - 退款提交前，回复中必须明确写出当前聚焦订单号与金额。`
 
 // systemPrompt 渲染本轮 system prompt（模板 + 顾客与聚焦订单等动态值）。
-func systemPrompt(conv store.Conversation, targetOrderNo string) string {
+// facts 仅在历史被截断时注入，且不进模板常量，因此不影响 prompt 指纹。
+func systemPrompt(conv store.Conversation, targetOrderNo string, facts *contextFacts) string {
 	target := "未设定"
 	if targetOrderNo != "" {
 		target = targetOrderNo
 	}
-	return fmt.Sprintf(systemPromptTemplate, conv.CustomerName, conv.CustomerID, target)
+	prompt := fmt.Sprintf(systemPromptTemplate, conv.CustomerName, conv.CustomerID, target)
+	if facts != nil {
+		prompt += "\n" + facts.promptBlock()
+	}
+	return prompt
 }
