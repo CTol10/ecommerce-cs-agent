@@ -16,7 +16,7 @@
 
 所有需求必须按以下流程执行，不允许跳过关键节点。
 
-**总流程：** 需求澄清 -> 创建 spec -> 拆分 ticket -> 分支与 Coding -> 测试验证 -> 独立代码审查 -> 更新 Feature Map -> 推送分支与创建 PR -> 人工审查与 Merge -> 归档 Feature Map
+**总流程：** 需求澄清 -> 创建 spec 并发布 issue -> 拆分 ticket 并发布 issue -> 分支与 Coding -> 测试验证 -> 独立代码审查 -> 更新 Feature Map -> 推送分支与创建 PR（关联 issue）-> 人工审查与 Merge -> 归档 Feature Map
 
 ### Phase 1：需求澄清（Requirement）
 
@@ -26,15 +26,15 @@
 
 ### Phase 2：创建 spec（Spec）
 
-调用 `/to-spec`，基于已确认需求生成结构化 spec 并发布到 issue tracker，须含：需求背景与目标、功能范围、业务规则、关键交互与流程、验收标准、非功能要求 -> 链接返回用户确认。
+调用 `/to-spec`，基于已确认需求生成结构化 spec 并发布到 issue tracker（本地 `spec.md` + GitHub Issue），须含：需求背景与目标、功能范围、业务规则、关键交互与流程、验收标准、非功能要求 -> 发布 spec issue（`spec` + triage 标签，正文与本地 `spec.md` 一致，本地回填 `Issue: #N`）-> 链接返回用户确认。
 
-**Gate 2：spec 确认** — spec 与已确认需求一致，验收标准可验证，已成功发布且信息完整。
+**Gate 2：spec 确认** — spec 与已确认需求一致，验收标准可验证，已成功发布到 GitHub Issues 且信息完整，本地已回填 `Issue: #N`。
 
 ### Phase 3：任务拆解（Task Planning）
 
-调用 `/to-tickets`，按 spec 拆分可执行 tickets，每个 ticket 须含：任务目标、任务范围、涉及模块、前置依赖、验收标准、测试要求 -> 关联 spec -> 明确前后端及其他任务依赖 -> 检查可独立开发和验证。
+调用 `/to-tickets`，按 spec 拆分可执行 tickets，每个 ticket 须含：任务目标、任务范围、涉及模块、前置依赖、验收标准、测试要求 -> 关联 spec -> 明确前后端及其他任务依赖 -> 逐票发布为 GitHub Issue（`ticket` + triage 标签，`Blocked by: NN` 映射为对应 issue 编号，本地回填 `Issue: #N`）-> 检查可独立开发和验证。
 
-**Gate 3：开发计划确认** — tickets 已创建且关联 spec，边界清晰无职责冲突，依赖明确，每任务有验收标准。未通过禁止进入 Coding。
+**Gate 3：开发计划确认** — tickets 已创建且关联 spec，边界清晰无职责冲突，依赖明确，每任务有验收标准，每票已发布为 GitHub Issue 并回填编号。未通过禁止进入 Coding。
 
 ### Phase 4：分支创建与 Coding（Implementation）
 
@@ -52,7 +52,7 @@
 
 ### Phase 6：独立代码审查（Code Review）
 
-Coding Agent 提交实际 Git Diff -> 调用 `/mattpocock-skills:code-review`（独立 Review Agent），以当前分支相对固定点（如 `main` 或上一 ticket 分支）的 diff 为对象，沿两轴并行审查：**Standards**（是否符合仓库开发规范 `AGENTS.md`/`CLAUDE.md` + Fowler 味道基线）与 **Spec**（是否忠实实现对应 spec/ticket，查需求缺失、越界范围、实现错误）。审查参考 spec/ticket、验收标准、开发规范、`docs/feature-map/`、Git Diff、测试结果 -> 输出两轴并肩报告（不合并、不重排），有问题返回 Coding Agent 修复后重测重审。
+Coding Agent 提交实际 Git Diff -> 调用 `/mattpocock-skills:code-review`（独立 Review Agent），以当前分支相对固定点（如 `main` 或上一 ticket 分支）的 diff 为对象，沿两轴并行审查：**Standards**（是否符合仓库开发规范 `AGENTS.md`/`CLAUDE.md` + Fowler 味道基线）与 **Spec**（是否忠实实现对应 spec/ticket，查需求缺失、越界范围、实现错误）。审查参考 spec/ticket、验收标准、开发规范、`docs/feature-map/`、Git Diff、测试结果，以及 GitHub Issue 上的讨论与标签状态 -> 输出两轴并肩报告（不合并、不重排），有问题返回 Coding Agent 修复后重测重审。
 
 **Gate 5：Review 通过** — Standards 轴的硬违反已修复、判断性味道已处理或记录；Spec 轴的缺失/越界/实现错误已修复；两轴结论与变更一致，已重新验证。
 
@@ -65,8 +65,9 @@ Coding Agent 提交实际 Git Diff -> 调用 `/mattpocock-skills:code-review`（
 3. 创建 PR（关联 ticket），base 规则：
    - 首个 ticket：`main`
    - 其余 ticket：上一个 ticket 的分支（stacked PR）；上游合并后由人类或 Agent 按需 rebase 并调整 base。
-4. PR 描述必须含：实现内容、关联 ticket、测试结果、Review 结果、遗留问题、回滚方式。
-5. 把 PR 链接回填到本地 ticket 的 `## Comments`，状态置为 `ready-for-human`。
+   - stacked PR 的 `Closes #N` 在首次合并时不触发，保留在最终 PR，落入 `main` 后确认对应 issue 已关闭。
+4. PR 描述必须含：实现内容、关联 issue（`Part of #<spec>`、`Closes #<ticket>`）、测试结果、Review 结果、遗留问题、回滚方式。
+5. 把 PR 链接回填到本地 ticket 的 `## Comments`，状态置为 `ready-for-human`；同时在 GitHub ticket issue 评论 PR 链接并把标签同步为 `ready-for-human`。
 6. 检查 CI / Pipeline，把结果同步到 PR。
 7. 更新 `docs/feature-map/` 对应功能文档与 README 索引（功能入口/契约/表结构/状态机/配置/测试有变化时）并随 PR 提交；若确认无需变更，在 PR 描述中注明原因。
 
@@ -80,8 +81,9 @@ Coding Agent 提交实际 Git Diff -> 调用 `/mattpocock-skills:code-review`（
 
 1. 确认本次变更已写入 `docs/feature-map/` 对应 `fXX-*.md`；新增/删除功能时更新 `README.md` 索引。
 2. 在对应功能文档的「最近变更」与 `docs/feature-map/README.md` 的「归档记录」登记日期、feature、ticket/PR。
-3. 不另存快照：`docs/feature-map/` 即长期归档；文档保持一屏内，细节链接代码与 spec。
-4. 若本次交付未改变功能地图（纯重构/文档），在 PR 中注明「map 无需变更」。
+3. 确认对应 GitHub Issue 已关闭（`Closes` 未触发时手动关闭），标签最终化，本地 ticket 与 issue 编号对应一致。
+4. 不另存快照：`docs/feature-map/` 即长期归档；文档保持一屏内，细节链接代码与 spec。
+5. 若本次交付未改变功能地图（纯重构/文档），在 PR 中注明「map 无需变更」。
 
 ---
 
@@ -126,7 +128,7 @@ Coding Agent 提交实际 Git Diff -> 调用 `/mattpocock-skills:code-review`（
 ## 7. 最终执行原则
 
 ```text
-PRD / 需求输入 -> /grill-with-docs 讨论并澄清需求 -> 人类确认需求 -> /to-spec 生成 spec -> /to-tickets 拆分 tickets -> 检查 ticket / 验收标准 / 依赖 -> 创建并切换 ticket 对应分支 -> 按 docs/feature-map 加载上下文 -> /implement Coding -> Testing -> /mattpocock-skills:code-review 独立审查 -> 更新 docs/feature-map -> commit + push + 创建 PR / CI -> 人工审查与批准 -> Merge -> 归档 docs/feature-map / 完成交付
+PRD / 需求输入 -> /grill-with-docs 讨论并澄清需求 -> 人类确认需求 -> /to-spec 生成 spec 并发布 GitHub Issue -> /to-tickets 拆分 tickets 并逐票发布 GitHub Issue -> 检查 ticket / 验收标准 / 依赖 -> 创建并切换 ticket 对应分支 -> 按 docs/feature-map 加载上下文 -> /implement Coding -> Testing -> /mattpocock-skills:code-review 独立审查 -> 更新 docs/feature-map -> commit + push + 创建 PR（关联 issue）/ CI -> 人工审查与批准 -> Merge（关闭 ticket issue）-> 归档 docs/feature-map / 完成交付
 ```
 
 **核心约束：spec 与 ticket 是 Coding 的任务依据，分支是 Coding 的执行边界，测试和 Review 是交付门禁，人工审批是最终控制点。**

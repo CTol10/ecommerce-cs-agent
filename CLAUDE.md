@@ -84,11 +84,11 @@ DEEPSEEK_MODEL=deepseek-flash
 
 ### Issue tracker
 
-Issues and specs live as markdown files under `docs/plans/<feature>/`. 约定：`spec.md`；tickets 为 `issues/NN-<slug>.md`（从 `01` 起，一票一文件）；triage 状态写在文件顶部 `Status:` 行；讨论追加到 `## Comments`。详见 `docs/agents/issue-tracker.md`。
+Issues and specs live as markdown files under `docs/plans/<feature>/`（agent 可读的权威源），并**逐票发布为 GitHub Issue**（`spec`/`ticket` + triage 标签，本地回填 `Issue: #N`）。约定：`spec.md`；tickets 为 `issues/NN-<slug>.md`（从 `01` 起，一票一文件）；triage 状态写在文件顶部 `Status:` 行并同步为 GitHub 标签；讨论追加到 `## Comments`，GitHub 上的评审结论须回写本地。详见 `docs/agents/issue-tracker.md`。
 
 ### Triage labels
 
-五个规范角色 1:1 映射：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。详见 `docs/agents/triage-labels.md`。
+五个规范角色 1:1 映射：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`，发布时同步为 GitHub Issue 标签。详见 `docs/agents/triage-labels.md`。
 
 ### Domain docs
 

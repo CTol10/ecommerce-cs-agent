@@ -10,6 +10,6 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `ready-for-human`          | `ready-for-human`    | Requires human implementation            |
 | `wontfix`                  | `wontfix`            | Will not be actioned                     |
 
-When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
+When a skill mentions a role (e.g. "apply the AFK-ready triage label"), apply the corresponding label string from this table to the GitHub Issue; the local `Status:` line remains the source. Update both in the same commit. Type labels `spec` and `ticket` are applied at publication — create them once with `gh label create spec` / `gh label create ticket` if missing.
 
 Edit the "Label in our tracker" column to match whatever vocabulary you actually use.
