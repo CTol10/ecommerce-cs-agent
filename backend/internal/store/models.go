@@ -2,6 +2,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"time"
 
@@ -86,4 +87,31 @@ type RefundView struct {
 	CustomerName string
 	CreatedAt    time.Time
 	DecidedAt    *time.Time
+}
+
+// AgentTrace 是 Agent 处理一轮顾客消息的结构化留痕。
+// 只引用消息 ID，不复制消息原文；ReplyMessageID 为空表示本轮没有落库回复。
+type AgentTrace struct {
+	ID                int64
+	TraceID           string
+	ConversationID    int64
+	CustomerMessageID int64
+	PromptFingerprint string
+	Model             string
+	ReplyMessageID    sql.NullInt64
+	Error             string
+	StartedAt         time.Time
+	EndedAt           time.Time
+	DurationMS        int64
+}
+
+// AgentTraceStep 是留痕中的一次工具调用。
+type AgentTraceStep struct {
+	ID         int64
+	TraceID    int64
+	StepNo     int
+	ToolName   string
+	ToolArgs   string
+	ToolResult string
+	DurationMS int64
 }

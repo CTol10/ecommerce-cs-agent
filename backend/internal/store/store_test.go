@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"ecommerce-cs-agent/backend/internal/domain"
 )
@@ -386,6 +388,139 @@ func TestApproveRefundMissingID(t *testing.T) {
 	st := newTestStore(t)
 	if _, err := st.ApproveRefund(context.Background(), 99999, "agent-01"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+}
+
+func TestAgentTraceRoundTrip(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	conv, err := st.CreateConversation(ctx, 1)
+	if err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	customerMsg, err := st.AddMessage(ctx, conv.ID, RoleCustomer, "我要退款 ORD-1001")
+	if err != nil {
+		t.Fatalf("add customer message: %v", err)
+	}
+	replyMsg, err := st.AddMessage(ctx, conv.ID, RoleAgent, "已为您提交退款申请。")
+	if err != nil {
+		t.Fatalf("add agent message: %v", err)
+	}
+
+	started := time.Now().UTC().Add(-1500 * time.Millisecond).Truncate(time.Microsecond)
+	ended := time.Now().UTC().Truncate(time.Microsecond)
+	id, err := st.CreateTrace(ctx, AgentTrace{
+		TraceID:           "0123456789abcdef0123456789abcdef",
+		ConversationID:    conv.ID,
+		CustomerMessageID: customerMsg.ID,
+		PromptFingerprint: "fedcba9876543210",
+		Model:             "mock",
+		ReplyMessageID:    sql.NullInt64{Int64: replyMsg.ID, Valid: true},
+		StartedAt:         started,
+		EndedAt:           ended,
+		DurationMS:        1500,
+	})
+	if err != nil {
+		t.Fatalf("create trace: %v", err)
+	}
+	if id == 0 {
+		t.Fatal("expected non-zero trace id")
+	}
+
+	steps := []AgentTraceStep{
+		{TraceID: id, StepNo: 1, ToolName: "query_order", ToolArgs: `{"order_no":"ORD-1001"}`,
+			ToolResult: `{"order":{"order_no":"ORD-1001"}}`, DurationMS: 3},
+		{TraceID: id, StepNo: 2, ToolName: "create_refund", ToolArgs: `{"order_no":"ORD-1001","reason":"不想要"}`,
+			ToolResult: `{"created":true}`, DurationMS: 5},
+	}
+	for _, step := range steps {
+		if err := st.AddTraceStep(ctx, step); err != nil {
+			t.Fatalf("add trace step %d: %v", step.StepNo, err)
+		}
+	}
+
+	traces, err := st.ListTracesByConversation(ctx, conv.ID)
+	if err != nil {
+		t.Fatalf("list traces: %v", err)
+	}
+	if len(traces) != 1 {
+		t.Fatalf("expected 1 trace, got %d", len(traces))
+	}
+	got := traces[0]
+	if got.ID != id || got.TraceID != "0123456789abcdef0123456789abcdef" {
+		t.Fatalf("unexpected trace identity: %+v", got)
+	}
+	if got.ConversationID != conv.ID || got.CustomerMessageID != customerMsg.ID {
+		t.Fatalf("unexpected trace refs: %+v", got)
+	}
+	if got.PromptFingerprint != "fedcba9876543210" || got.Model != "mock" || got.Error != "" {
+		t.Fatalf("unexpected trace fields: %+v", got)
+	}
+	if !got.ReplyMessageID.Valid || got.ReplyMessageID.Int64 != replyMsg.ID {
+		t.Fatalf("unexpected reply message id: %+v", got.ReplyMessageID)
+	}
+	if got.DurationMS != 1500 || !got.StartedAt.Equal(started) || !got.EndedAt.Equal(ended) {
+		t.Fatalf("unexpected trace timing: %+v", got)
+	}
+
+	gotSteps, err := st.ListTraceSteps(ctx, id)
+	if err != nil {
+		t.Fatalf("list trace steps: %v", err)
+	}
+	if len(gotSteps) != len(steps) {
+		t.Fatalf("expected %d steps, got %d", len(steps), len(gotSteps))
+	}
+	for i, want := range steps {
+		step := gotSteps[i]
+		if step.TraceID != id || step.StepNo != want.StepNo || step.ToolName != want.ToolName ||
+			step.ToolArgs != want.ToolArgs || step.ToolResult != want.ToolResult || step.DurationMS != want.DurationMS {
+			t.Fatalf("step %d mismatch: got %+v want %+v", i, step, want)
+		}
+	}
+}
+
+func TestAgentTraceAllowsMissingReplyAndEnforcesForeignKey(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	conv, err := st.CreateConversation(ctx, 1)
+	if err != nil {
+		t.Fatalf("create conversation: %v", err)
+	}
+	customerMsg, err := st.AddMessage(ctx, conv.ID, RoleCustomer, "你好")
+	if err != nil {
+		t.Fatalf("add customer message: %v", err)
+	}
+	now := time.Now().UTC()
+	id, err := st.CreateTrace(ctx, AgentTrace{
+		TraceID:           "trace-without-reply",
+		ConversationID:    conv.ID,
+		CustomerMessageID: customerMsg.ID,
+		Model:             "mock",
+		Error:             "agent: no reply produced",
+		StartedAt:         now,
+		EndedAt:           now,
+	})
+	if err != nil {
+		t.Fatalf("create trace without reply: %v", err)
+	}
+	traces, err := st.ListTracesByConversation(ctx, conv.ID)
+	if err != nil || len(traces) != 1 {
+		t.Fatalf("list traces: %+v err=%v", traces, err)
+	}
+	if traces[0].ReplyMessageID.Valid {
+		t.Fatalf("expected null reply message id, got %+v", traces[0].ReplyMessageID)
+	}
+	if traces[0].Error != "agent: no reply produced" {
+		t.Fatalf("expected error recorded, got %q", traces[0].Error)
+	}
+	if steps, err := st.ListTraceSteps(ctx, id); err != nil || len(steps) != 0 {
+		t.Fatalf("expected no steps, got %+v err=%v", steps, err)
+	}
+
+	// 外键约束：指向不存在的 trace 的 step 必须被拒绝。
+	if err := st.AddTraceStep(ctx, AgentTraceStep{TraceID: 99999, StepNo: 1, ToolName: "query_order",
+		ToolArgs: "{}", ToolResult: "{}"}); err == nil {
+		t.Fatal("expected foreign key violation for unknown trace id")
 	}
 }
 

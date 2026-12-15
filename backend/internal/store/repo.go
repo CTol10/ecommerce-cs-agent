@@ -352,6 +352,96 @@ func (s *Store) ListMessages(ctx context.Context, conversationID int64) ([]Messa
 	return out, rows.Err()
 }
 
+// ---- 留痕 ----
+
+// CreateTrace 写入一条 Agent 留痕，返回自增 ID。
+func (s *Store) CreateTrace(ctx context.Context, t AgentTrace) (int64, error) {
+	var replyID any
+	if t.ReplyMessageID.Valid {
+		replyID = t.ReplyMessageID.Int64
+	}
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO agent_traces (trace_id, conversation_id, customer_message_id, prompt_fingerprint,
+		   model, reply_message_id, error, started_at, ended_at, duration_ms)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.TraceID, t.ConversationID, t.CustomerMessageID, t.PromptFingerprint, t.Model, replyID,
+		t.Error, t.StartedAt.UTC().Format(timeLayout), t.EndedAt.UTC().Format(timeLayout), t.DurationMS)
+	if err != nil {
+		return 0, fmt.Errorf("create trace: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("trace id: %w", err)
+	}
+	return id, nil
+}
+
+// AddTraceStep 追加一条工具调用步骤，TraceID 指向 agent_traces.id。
+func (s *Store) AddTraceStep(ctx context.Context, step AgentTraceStep) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO agent_trace_steps (trace_id, step_no, tool_name, tool_args, tool_result, duration_ms)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		step.TraceID, step.StepNo, step.ToolName, step.ToolArgs, step.ToolResult, step.DurationMS)
+	if err != nil {
+		return fmt.Errorf("add trace step: %w", err)
+	}
+	return nil
+}
+
+// ListTracesByConversation 返回会话的全部留痕（按写入顺序），供排查与评估使用。
+func (s *Store) ListTracesByConversation(ctx context.Context, conversationID int64) ([]AgentTrace, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, trace_id, conversation_id, customer_message_id, prompt_fingerprint, model,
+		        reply_message_id, error, started_at, ended_at, duration_ms
+		 FROM agent_traces WHERE conversation_id = ? ORDER BY id`, conversationID)
+	if err != nil {
+		return nil, fmt.Errorf("list traces: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]AgentTrace, 0)
+	for rows.Next() {
+		var t AgentTrace
+		var started, ended string
+		if err := rows.Scan(&t.ID, &t.TraceID, &t.ConversationID, &t.CustomerMessageID,
+			&t.PromptFingerprint, &t.Model, &t.ReplyMessageID, &t.Error,
+			&started, &ended, &t.DurationMS); err != nil {
+			return nil, fmt.Errorf("scan trace: %w", err)
+		}
+		var parseErr error
+		if t.StartedAt, parseErr = parseTime(started); parseErr != nil {
+			return nil, parseErr
+		}
+		if t.EndedAt, parseErr = parseTime(ended); parseErr != nil {
+			return nil, parseErr
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ListTraceSteps 返回一条留痕的全部工具调用步骤（按 step_no 正序）。
+func (s *Store) ListTraceSteps(ctx context.Context, traceID int64) ([]AgentTraceStep, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, trace_id, step_no, tool_name, tool_args, tool_result, duration_ms
+		 FROM agent_trace_steps WHERE trace_id = ? ORDER BY step_no`, traceID)
+	if err != nil {
+		return nil, fmt.Errorf("list trace steps: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]AgentTraceStep, 0)
+	for rows.Next() {
+		var step AgentTraceStep
+		if err := rows.Scan(&step.ID, &step.TraceID, &step.StepNo, &step.ToolName,
+			&step.ToolArgs, &step.ToolResult, &step.DurationMS); err != nil {
+			return nil, fmt.Errorf("scan trace step: %w", err)
+		}
+		out = append(out, step)
+	}
+	return out, rows.Err()
+}
+
 // ---- 退款单 ----
 
 // CreateRefund 为订单创建退款单；已有待审批退款单时原样返回（created=false）。
