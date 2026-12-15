@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { createConversation, listCustomers, sendMessage, type Customer } from './api'
+import {
+  ApiError,
+  createConversation,
+  getConversation,
+  getLatestConversation,
+  listCustomers,
+  sendMessage,
+  type ApiMessage,
+  type Conversation,
+  type Customer,
+} from './api'
 
 interface Bubble {
   role: 'customer' | 'agent'
@@ -7,13 +17,68 @@ interface Bubble {
   streaming?: boolean
 }
 
+interface ConversationView {
+  conversation: Conversation
+  messages: ApiMessage[]
+}
+
+interface ChatPageProps {
+  /** URL 中的 /chat/:id；null 表示落地在 / 需要按「最近会话」定位。 */
+  initialConversationId: number | null
+}
+
 const greeting = '您好，我是您的专属客服。可以帮您查询订单、商品信息、退款政策，或提交仅退款申请。'
+// 只记住当前顾客（等同登录态）；会话身份由服务端最近会话与 URL 决定。
+const customerStorageKey = 'cs-agent.customerId'
 
 function messageOf(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback
 }
 
-export default function ChatPage() {
+function readStoredCustomerId(): number | null {
+  const raw = window.localStorage.getItem(customerStorageKey)
+  const id = raw == null ? Number.NaN : Number(raw)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+function storeCustomerId(id: number) {
+  window.localStorage.setItem(customerStorageKey, String(id))
+}
+
+function replaceChatUrl(conversationId: number) {
+  const target = `/chat/${conversationId}`
+  if (window.location.pathname !== target) {
+    window.history.replaceState(null, '', target)
+  }
+}
+
+function toBubbles(messages: ApiMessage[]): Bubble[] {
+  if (messages.length === 0) return [{ role: 'agent', content: greeting }]
+  return messages.map((message) => ({
+    role: message.role === 'customer' ? 'customer' : 'agent',
+    content: message.content,
+  }))
+}
+
+async function loadConversation(id: number): Promise<ConversationView> {
+  return await getConversation(id)
+}
+
+/** 定位顾客最近会话；没有会话则新建（单店铺单线程，无多会话概念）。 */
+async function resumeConversation(customerId: number): Promise<ConversationView> {
+  try {
+    const latest = await getLatestConversation(customerId)
+    return await loadConversation(latest.id)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      const conversation = await createConversation(customerId)
+      return { conversation, messages: [] }
+    }
+    throw err
+  }
+}
+
+export default function ChatPage({ initialConversationId }: ChatPageProps) {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [conversationId, setConversationId] = useState<number | null>(null)
@@ -23,46 +88,74 @@ export default function ChatPage() {
   const [booting, setBooting] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const bootedKeyRef = useRef('')
   const bottomRef = useRef<HTMLDivElement>(null)
   const chatRef = useRef<HTMLElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
+  // 首次进入与重试时解析会话；StrictMode 下同一 key 只执行一次，避免重复建会话。
   useEffect(() => {
+    const bootKey = `${initialConversationId ?? ''}:${reloadKey}`
+    if (bootedKeyRef.current === bootKey) return
+    bootedKeyRef.current = bootKey
     let cancelled = false
-    listCustomers()
-      .then((list) => {
+
+    const applyConversation = (view: ConversationView) => {
+      setSelectedId(view.conversation.customer_id)
+      storeCustomerId(view.conversation.customer_id)
+      setConversationId(view.conversation.id)
+      setMessages(toBubbles(view.messages))
+      replaceChatUrl(view.conversation.id)
+    }
+
+    void (async () => {
+      try {
+        const list = await listCustomers()
         if (cancelled) return
         setCustomers(list)
-        if (list.length > 0) setSelectedId(list[0].id)
         setError('')
+
+        if (list.length === 0) {
+          setBooting(false)
+          return
+        }
+
+        if (initialConversationId != null) {
+          try {
+            const view = await loadConversation(initialConversationId)
+            if (cancelled) return
+            applyConversation(view)
+          } catch (err) {
+            if (cancelled) return
+            if (err instanceof ApiError && err.status === 404) {
+              // 会话不存在：回到落地页重新定位。
+              window.location.replace('/')
+              return
+            }
+            setError(messageOf(err, '加载会话失败'))
+          }
+        } else {
+          const stored = readStoredCustomerId()
+          // 记住的顾客可能已不在种子数据中（例如库被重置），回落到第一位顾客。
+          const customerId = stored != null && list.some((c) => c.id === stored) ? stored : list[0].id
+          setSelectedId(customerId)
+          storeCustomerId(customerId)
+          const view = await resumeConversation(customerId)
+          if (cancelled) return
+          applyConversation(view)
+        }
         setBooting(false)
-      })
-      .catch((err: unknown) => {
+      } catch (err) {
         if (cancelled) return
         setError(messageOf(err, '加载顾客失败'))
         setBooting(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [reloadKey])
+      }
+    })()
 
-  useEffect(() => {
-    if (selectedId == null) return
-    let cancelled = false
-    createConversation(selectedId)
-      .then((conv) => {
-        if (cancelled) return
-        setConversationId(conv.id)
-        setMessages([{ role: 'agent', content: greeting }])
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(messageOf(err, '创建会话失败'))
-      })
     return () => {
       cancelled = true
     }
-  }, [selectedId])
+  }, [initialConversationId, reloadKey])
 
   // 仅在用户已接近底部时自动滚动，避免打断向上翻阅。
   useEffect(() => {
@@ -141,11 +234,21 @@ export default function ChatPage() {
     }
   }
 
-  function handleCustomerChange(nextId: number) {
+  async function handleCustomerChange(nextId: number) {
+    if (nextId === selectedId && conversationId != null) return
     setSelectedId(nextId)
+    storeCustomerId(nextId)
     setMessages([])
     setConversationId(null)
     setError('')
+    try {
+      const view = await resumeConversation(nextId)
+      setConversationId(view.conversation.id)
+      setMessages(toBubbles(view.messages))
+      replaceChatUrl(view.conversation.id)
+    } catch (err) {
+      setError(messageOf(err, '切换顾客失败'))
+    }
   }
 
   const canChat = conversationId != null && !booting && customers.length > 0
@@ -165,8 +268,8 @@ export default function ChatPage() {
             <span>当前顾客</span>
             <select
               value={selectedId ?? ''}
-              onChange={(event) => handleCustomerChange(Number(event.target.value))}
-              disabled={sending || customers.length === 0}
+              onChange={(event) => void handleCustomerChange(Number(event.target.value))}
+              disabled={sending || booting || customers.length === 0}
             >
               {customers.map((customer) => (
                 <option key={customer.id} value={customer.id}>

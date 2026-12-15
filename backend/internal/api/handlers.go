@@ -57,6 +57,22 @@ func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"conversations": out})
 }
 
+// handleLatestConversation 返回顾客最近一次会话，供聊天页刷新/重开后恢复。
+func (s *Server) handleLatestConversation(w http.ResponseWriter, r *http.Request) {
+	raw := r.URL.Query().Get("customer_id")
+	customerID, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || customerID <= 0 {
+		writeError(w, http.StatusBadRequest, "bad_request", "customer_id 必填")
+		return
+	}
+	conv, err := s.store.GetLatestConversation(r.Context(), customerID)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"conversation": toConversationDTO(conv)})
+}
+
 func (s *Server) handleGetConversation(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	if !ok {

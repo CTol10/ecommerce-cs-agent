@@ -240,6 +240,21 @@ func (s *Store) ListConversations(ctx context.Context) ([]Conversation, error) {
 	return out, rows.Err()
 }
 
+// GetLatestConversation 返回顾客最近一次会话（新会话在前），无会话返回 ErrNotFound。
+func (s *Store) GetLatestConversation(ctx context.Context, customerID int64) (Conversation, error) {
+	c, err := scanConversation(s.db.QueryRowContext(ctx,
+		`SELECT c.id, c.customer_id, c.status, c.created_at, cu.name
+		 FROM conversations c JOIN customers cu ON cu.id = c.customer_id
+		 WHERE c.customer_id = ? ORDER BY c.id DESC LIMIT 1`, customerID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Conversation{}, fmt.Errorf("%w: latest conversation for customer %d", ErrNotFound, customerID)
+	}
+	if err != nil {
+		return Conversation{}, fmt.Errorf("get latest conversation: %w", err)
+	}
+	return c, nil
+}
+
 // GetConversation 按 ID 查询会话。
 func (s *Store) GetConversation(ctx context.Context, id int64) (Conversation, error) {
 	c, err := scanConversation(s.db.QueryRowContext(ctx,

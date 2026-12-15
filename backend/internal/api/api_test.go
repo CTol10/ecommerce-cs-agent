@@ -108,6 +108,52 @@ func TestCreateAndGetConversation(t *testing.T) {
 	}
 }
 
+func TestLatestConversation(t *testing.T) {
+	_, h := newTestAPI(t)
+
+	// 无会话 → 404
+	rec := doJSON(t, h, http.MethodGet, "/api/conversations/latest?customer_id=1", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 without conversations, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// 非法 customer_id → 400
+	for _, path := range []string{
+		"/api/conversations/latest",
+		"/api/conversations/latest?customer_id=abc",
+		"/api/conversations/latest?customer_id=0",
+	} {
+		if rec := doJSON(t, h, http.MethodGet, path, nil); rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for %q, got %d", path, rec.Code)
+		}
+	}
+
+	// 创建两个会话（另一个顾客一个），返回该顾客最新会话。
+	created := doJSON(t, h, http.MethodPost, "/api/conversations", map[string]any{"customer_id": 1})
+	first := decode[struct {
+		Conversation conversationDTO `json:"conversation"`
+	}](t, created).Conversation
+	doJSON(t, h, http.MethodPost, "/api/conversations", map[string]any{"customer_id": 2})
+	created = doJSON(t, h, http.MethodPost, "/api/conversations", map[string]any{"customer_id": 1})
+	latest := decode[struct {
+		Conversation conversationDTO `json:"conversation"`
+	}](t, created).Conversation
+
+	rec = doJSON(t, h, http.MethodGet, "/api/conversations/latest?customer_id=1", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("latest status %d: %s", rec.Code, rec.Body.String())
+	}
+	got := decode[struct {
+		Conversation conversationDTO `json:"conversation"`
+	}](t, rec).Conversation
+	if got.ID != latest.ID || got.ID == first.ID {
+		t.Fatalf("expected latest conversation %d, got %+v", latest.ID, got)
+	}
+	if got.CustomerID != 1 || got.CustomerName != "张小满" {
+		t.Fatalf("unexpected latest conversation: %+v", got)
+	}
+}
+
 func TestCreateConversationValidation(t *testing.T) {
 	_, h := newTestAPI(t)
 	if rec := doJSON(t, h, http.MethodPost, "/api/conversations", map[string]any{}); rec.Code != http.StatusBadRequest {

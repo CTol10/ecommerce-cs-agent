@@ -39,13 +39,24 @@ interface ErrorEnvelope {
   error?: { code?: string; message?: string }
 }
 
+/** ApiError 保留 HTTP 状态码，供调用方区分 404 等业务分支。 */
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
   })
   if (!res.ok) {
-    throw new Error(await readError(res))
+    throw new ApiError(res.status, await readError(res))
   }
   return (await res.json()) as T
 }
@@ -76,6 +87,13 @@ export async function getConversation(
   id: number,
 ): Promise<{ conversation: Conversation; messages: ApiMessage[] }> {
   return request<{ conversation: Conversation; messages: ApiMessage[] }>(`/conversations/${id}`)
+}
+
+export async function getLatestConversation(customerId: number): Promise<Conversation> {
+  const data = await request<{ conversation: Conversation }>(
+    `/conversations/latest?customer_id=${customerId}`,
+  )
+  return data.conversation
 }
 
 export async function listConversations(): Promise<Conversation[]> {

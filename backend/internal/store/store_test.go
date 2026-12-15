@@ -391,6 +391,45 @@ func TestApproveRefundMissingID(t *testing.T) {
 	}
 }
 
+func TestGetLatestConversation(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+
+	if _, err := st.GetLatestConversation(ctx, 1); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound without conversations, got %v", err)
+	}
+
+	first, err := st.CreateConversation(ctx, 1)
+	if err != nil {
+		t.Fatalf("create first conversation: %v", err)
+	}
+	if _, err := st.CreateConversation(ctx, 2); err != nil {
+		t.Fatalf("create other customer conversation: %v", err)
+	}
+	latestForCustomer1, err := st.CreateConversation(ctx, 1)
+	if err != nil {
+		t.Fatalf("create latest conversation: %v", err)
+	}
+
+	got, err := st.GetLatestConversation(ctx, 1)
+	if err != nil {
+		t.Fatalf("get latest conversation: %v", err)
+	}
+	if got.ID != latestForCustomer1.ID || got.ID == first.ID {
+		t.Fatalf("expected latest conversation %d, got %+v", latestForCustomer1.ID, got)
+	}
+	if got.CustomerID != 1 || got.CustomerName != "张小满" || got.Status != "open" {
+		t.Fatalf("unexpected latest conversation fields: %+v", got)
+	}
+	if got.CreatedAt.IsZero() {
+		t.Fatal("expected created_at to round-trip")
+	}
+
+	if _, err := st.GetLatestConversation(ctx, 99999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for unknown customer, got %v", err)
+	}
+}
+
 func TestAgentTraceRoundTrip(t *testing.T) {
 	st := newTestStore(t)
 	ctx := context.Background()

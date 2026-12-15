@@ -68,6 +68,18 @@
 }
 ```
 
+### `GET /api/conversations/latest?customer_id=<id>`
+
+返回该顾客最近一次会话（`ORDER BY id DESC LIMIT 1`），供聊天页刷新/重开时恢复。
+
+响应 `200`：
+
+```json
+{ "conversation": { "id": 3, "customer_id": 1, "customer_name": "张小满", "status": "open", "created_at": "..." } }
+```
+
+无会话返回 `404`（`{"error":{"code":"not_found",...}}`）；`customer_id` 缺失或非法返回 `400`。
+
 ### `GET /api/conversations`
 
 响应：

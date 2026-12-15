@@ -48,6 +48,7 @@ func (s *Server) Router() http.Handler {
 
 		r.Post("/conversations", s.handleCreateConversation)
 		r.Get("/conversations", s.handleListConversations)
+		r.Get("/conversations/latest", s.handleLatestConversation)
 		r.Get("/conversations/{id}", s.handleGetConversation)
 		r.Post("/conversations/{id}/messages", s.handleSendMessage)
 
