@@ -1,6 +1,6 @@
 # Ticket 02 — 上下文窗口（规则截断 + 事实块）
 
-- Status: `ready-for-agent`
+- Status: `ready-for-human`
 - Type: `task`
 - Blocked by: 01
 
@@ -46,3 +46,11 @@
 - 2026-12-14：Gate 2/3 人工确认通过，置 `ready-for-agent`。
 - `Blocked by: 01`：两者都改 `service.go`/`store`，顺序实现避免冲突；01 的 trace 用于验证窗口截断后的行为可回溯。
 - LLM 摘要压缩为后续票（spec §2.2），本票只做确定性规则截断。
+- 2026-12-15：独立两轴 review（Standards / Spec）完成，修复与拍板：
+  - 保护带与窗口共享 8000 字符预算（放不下则不保留），避免击穿模型上下文；保护带合并后首条不保证是 customer，窗口主体仍按轮次整对——spec §3.2 与 AC3 已同步该例外。
+  - 订单号提及改为与事实块共用 `orderNoPattern` 的整号比对（`ORD-1001` 不再命中 `ORD-10010`）。
+  - `extractFacts(history []store.Message, truncated int) contextFacts`：被截条数无法仅由全量历史得出，签名较票面多一个入参。
+  - 最新一条消息始终保留（即使单独超预算）；历史以 agent 收尾时保留末条，避免窗口裁空——均为防御性边界，已写入 spec。
+  - 补测试：恰好 20 条边界、保护带字符预算、ORD-10010 不误命中、长会话非 paid 拒绝。
+  - `promptBlock` 移入 `service.go` 与 prompt 模板同处；删除未使用的预算兜底分支。
+- 2026-12-15：PR [#23](https://github.com/CTol10/ecommerce-cs-agent/pull/23) 已创建（base `main`，01 已先合并），测试与两轴 review 通过，置 `ready-for-human` 等待人工审批合并。

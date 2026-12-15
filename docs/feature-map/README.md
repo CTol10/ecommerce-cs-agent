@@ -12,6 +12,7 @@
 | 改聊天页 / 客服后台 | [F04 前端页面](f04-frontend-pages.md) | `frontend/src/*.tsx`、`frontend/src/api.ts` |
 | 接真实 LLM / 改种子 / 跑验收 | [F05 平台与验收](f05-platform-acceptance.md) | `agent/deepseek.go`、`store/store.go`、`api/e2e_test.go` |
 | 排查某轮 Agent 处理 / 改 prompt 效果对比 | [F06 Agent 留痕](f06-agent-trace.md) | `agent/trace.go`、`agent_traces` 表、agent-hardening spec §3.1 |
+| 改上下文窗口 / 长会话截断 / 事实块 | [F07 上下文窗口](f07-context-window.md) | `agent/context.go`、`agent/service.go` 的 `Handle`、agent-hardening spec §3.2 |
 
 ## 功能索引
 
@@ -23,6 +24,7 @@
 | F04 | 前端页面：聊天页 / 客服后台 | [f04-frontend-pages.md](f04-frontend-pages.md) |
 | F05 | 平台与验收：LLM / 数据种子 / 端到端 | [f05-platform-acceptance.md](f05-platform-acceptance.md) |
 | F06 | Agent 留痕：每轮处理 trace 落库 | [f06-agent-trace.md](f06-agent-trace.md) |
+| F07 | 上下文窗口：规则截断 + 事实块 | [f07-context-window.md](f07-context-window.md) |
 
 ## 共享上下文
 
