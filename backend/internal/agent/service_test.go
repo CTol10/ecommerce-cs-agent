@@ -203,6 +203,15 @@ func TestHandleLongConversationKeepsRefundFlow(t *testing.T) {
 		t.Fatalf("expected system prompt first, got %q", system.Role)
 	}
 	window := client.last[1:]
+	// 本轮工具调用会在循环内追加 assistant(tool_calls) 与 tool 消息，它们不属于历史窗口。
+	for len(window) > 0 {
+		last := window[len(window)-1]
+		if last.Role == RoleTool || (last.Role == RoleAssistant && len(last.ToolCalls) > 0) {
+			window = window[:len(window)-1]
+			continue
+		}
+		break
+	}
 	// 保护带允许在阈值外额外保留提及聚焦订单的消息（上限 maxProtectedMessages）。
 	if len(window) > maxWindowMessages+maxProtectedMessages {
 		t.Fatalf("window has %d messages, budget is %d + %d", len(window), maxWindowMessages, maxProtectedMessages)
@@ -239,6 +248,36 @@ func TestHandleLongConversationKeepsRefundFlow(t *testing.T) {
 	again, _ := handle(t, svc, convID, "我要退款 ORD-1001 不想要")
 	if !strings.Contains(again, "无需重复提交") {
 		t.Fatalf("expected idempotent reply, got: %s", again)
+	}
+
+	// 非 paid 订单在长会话下同样被拒绝，且不新增退款单。
+	rejected, _ := handle(t, svc, convID, "我要退款 ORD-1002 不想要")
+	if !strings.Contains(rejected, "已发货") {
+		t.Fatalf("expected non-paid order rejected, got: %s", rejected)
+	}
+	if refunds, err = st.ListRefunds(ctx); err != nil || len(refunds) != 1 {
+		t.Fatalf("expected still 1 refund, got %d err=%v", len(refunds), err)
+	}
+
+	// 窗口消息全部来自真实历史，且保持时间正序（按出现顺序做子序列匹配）。
+	history, err := st.ListMessages(ctx, convID)
+	if err != nil {
+		t.Fatalf("list messages: %v", err)
+	}
+	next := 0
+	for _, m := range window {
+		matched := false
+		for next < len(history) {
+			h := history[next]
+			next++
+			if chatRole(h.Role) == m.Role && h.Content == m.Content {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			t.Fatalf("window message not found in history order: %+v", m)
+		}
 	}
 }
 

@@ -245,3 +245,14 @@ func systemPrompt(conv store.Conversation, targetOrderNo string, facts *contextF
 	}
 	return prompt
 }
+
+// promptBlock 渲染事实块与缺口声明，由 systemPrompt 追加到模板之后。
+func (f contextFacts) promptBlock() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "更早历史已截断 %d 条，需要信息时请引导顾客重申。", f.Truncated)
+	if len(f.Orders) > 0 {
+		fmt.Fprintf(&b, "\n历史出现过的订单号：%s。", strings.Join(f.Orders, "、"))
+	}
+	fmt.Fprintf(&b, "\n顾客最近意图：%s。", f.LastIntent)
+	return b.String()
+}

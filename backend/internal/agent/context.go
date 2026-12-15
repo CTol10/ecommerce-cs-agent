@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -38,9 +37,6 @@ func windowMessages(history []store.Message, budget contextBudget) []store.Messa
 	if len(history) == 0 {
 		return nil
 	}
-	if budget.MaxMessages <= 0 || budget.MaxChars <= 0 {
-		budget = defaultContextBudget
-	}
 
 	start := len(history) - 1
 	chars := utf8.RuneCountInString(history[start].Content)
@@ -64,17 +60,32 @@ func windowMessages(history []store.Message, budget contextBudget) []store.Messa
 }
 
 // buildContext 计算本轮送入模型的历史窗口，并把被截断但提及聚焦/候选订单的消息
-// 按原顺序插回（上限 maxProtectedMessages 条）。返回窗口与被截断条数。
-// history 来自 ListMessages，消息 ID 唯一，合并依赖 ID。
+// 按原顺序插回（上限 maxProtectedMessages 条，且不突破字符预算）。返回窗口与被截断条数。
+// 保护带可能插回更早的 agent 消息，因此合并后首条不保证是 customer 消息；
+// 窗口主体仍按轮次整对。history 来自 ListMessages，消息 ID 唯一，合并依赖 ID。
 func buildContext(history []store.Message, target store.ConversationTarget) ([]store.Message, int) {
 	window := windowMessages(history, defaultContextBudget)
 	if len(window) == len(history) {
 		return window, 0
 	}
 
-	protected := protectByTarget(history[:len(history)-len(window)], target)
+	// 保护带与窗口共享字符预算；预算放不下时宁可不保留，避免击穿模型上下文上限。
+	candidates := protectByTarget(history[:len(history)-len(window)], target)
+	remaining := defaultContextBudget.MaxChars - totalRunes(window)
+	protected := make([]store.Message, 0, maxProtectedMessages)
+	for i := len(candidates) - 1; i >= 0 && len(protected) < maxProtectedMessages; i-- {
+		chars := utf8.RuneCountInString(candidates[i].Content)
+		if chars > remaining {
+			continue
+		}
+		remaining -= chars
+		protected = append(protected, candidates[i])
+	}
 	if len(protected) == 0 {
 		return window, len(history) - len(window)
+	}
+	for i, j := 0, len(protected)-1; i < j; i, j = i+1, j-1 {
+		protected[i], protected[j] = protected[j], protected[i]
 	}
 
 	keep := make(map[int64]bool, len(window)+len(protected))
@@ -91,6 +102,15 @@ func buildContext(history []store.Message, target store.ConversationTarget) ([]s
 		}
 	}
 	return merged, len(history) - len(merged)
+}
+
+// totalRunes 返回消息内容的字符总数（与窗口预算同口径）。
+func totalRunes(messages []store.Message) int {
+	total := 0
+	for _, m := range messages {
+		total += utf8.RuneCountInString(m.Content)
+	}
+	return total
 }
 
 // protectByTarget 从被截断的消息中挑出提及当前聚焦订单或待确认候选订单的消息
@@ -112,10 +132,13 @@ func protectByTarget(messages []store.Message, target store.ConversationTarget) 
 }
 
 // mentionsTarget 报告文本是否提及聚焦订单或候选订单号。
+// 与事实块共用 orderNoPattern 做整号比对，避免 ORD-1001 命中 ORD-10010。
 func mentionsTarget(content string, target store.ConversationTarget) bool {
-	lower := strings.ToLower(content)
-	for _, orderNo := range []string{target.OrderNo, target.PendingOrderNo} {
-		if orderNo != "" && strings.Contains(lower, strings.ToLower(orderNo)) {
+	orderNo := strings.ToUpper(strings.TrimSpace(target.OrderNo))
+	pendingOrderNo := strings.ToUpper(strings.TrimSpace(target.PendingOrderNo))
+	for _, mentioned := range orderNoPattern.FindAllString(content, -1) {
+		mentioned = strings.ToUpper(mentioned)
+		if (orderNo != "" && mentioned == orderNo) || (pendingOrderNo != "" && mentioned == pendingOrderNo) {
 			return true
 		}
 	}
@@ -144,15 +167,4 @@ func extractFacts(history []store.Message, truncated int) contextFacts {
 		facts.LastIntent = ClassifyIntent(lastCustomerText)
 	}
 	return facts
-}
-
-// promptBlock 渲染事实块与缺口声明，由 systemPrompt 追加到模板之后。
-func (f contextFacts) promptBlock() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "更早历史已截断 %d 条，需要信息时请引导顾客重申。", f.Truncated)
-	if len(f.Orders) > 0 {
-		fmt.Fprintf(&b, "\n历史出现过的订单号：%s。", strings.Join(f.Orders, "、"))
-	}
-	fmt.Fprintf(&b, "\n顾客最近意图：%s。", f.LastIntent)
-	return b.String()
 }

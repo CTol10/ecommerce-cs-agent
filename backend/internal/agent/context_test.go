@@ -117,6 +117,12 @@ func TestProtectByTargetSelectsMentionedMessages(t *testing.T) {
 	if got := protectByTarget(dropped, store.ConversationTarget{}); got != nil {
 		t.Fatalf("expected no protection without a target, got %+v", got)
 	}
+
+	// 订单号必须整号匹配：ORD-10010 不算提及 ORD-1001。
+	near := []store.Message{message(1, store.RoleCustomer, "ORD-10010 呢")}
+	if got := protectByTarget(near, store.ConversationTarget{OrderNo: "ORD-1001"}); len(got) != 0 {
+		t.Fatalf("expected ORD-10010 not to match ORD-1001, got %+v", got)
+	}
 }
 
 func TestProtectByTargetCapsAtFive(t *testing.T) {
@@ -164,6 +170,48 @@ func TestBuildContextProtectsTargetMentions(t *testing.T) {
 	}
 	if window[len(window)-1].ID != 100 {
 		t.Fatal("window should end with the latest message")
+	}
+}
+
+func TestWindowMessagesExactlyAtBudget(t *testing.T) {
+	history := make([]store.Message, 0, maxWindowMessages)
+	for i := 0; i < maxWindowMessages; i++ {
+		role := store.RoleCustomer
+		if i%2 == 1 {
+			role = store.RoleAgent
+		}
+		history = append(history, message(int64(i+1), role, "消息"))
+	}
+
+	window, truncated := buildContext(history, store.ConversationTarget{})
+	if truncated != 0 || len(window) != maxWindowMessages {
+		t.Fatalf("expected full window without truncation, got %d/%d", len(window), truncated)
+	}
+	if window[0].Role != store.RoleCustomer {
+		t.Fatalf("expected window to start with a customer message, got %q", window[0].Role)
+	}
+}
+
+func TestBuildContextProtectionRespectsCharBudget(t *testing.T) {
+	huge := strings.Repeat("字", maxWindowChars)
+	history := []store.Message{
+		message(1, store.RoleCustomer, "我想退 ORD-1001 "+huge),
+	}
+	for i := 0; i < maxWindowMessages; i++ {
+		history = append(history, message(int64(2+i), store.RoleCustomer, "好的"))
+	}
+
+	window, truncated := buildContext(history, store.ConversationTarget{OrderNo: "ORD-1001"})
+	if truncated != 1 {
+		t.Fatalf("expected only the huge message truncated, got %d", truncated)
+	}
+	if total := totalRunes(window); total > maxWindowChars {
+		t.Fatalf("protection band broke the char budget: %d chars", total)
+	}
+	for _, m := range window {
+		if m.ID == 1 {
+			t.Fatal("expected over-budget protected message to be dropped")
+		}
 	}
 }
 
