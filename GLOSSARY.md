@@ -21,5 +21,5 @@
 | 订单状态 | Order Status | 订单状态机的取值：pending / paid / shipped / delivered / completed / refunded。 |
 | Mock 降级 | Mock Fallback | 未配置 `DEEPSEEK_API_KEY` 时，用规则+模板替代真实 LLM，保证 demo 零成本可跑通。 |
 | 留痕 | Trace | Agent 每轮处理的结构化记录：会话/消息引用、prompt 指纹、每步工具调用与结果、耗时与错误，用于排查与评估。 |
-| 上下文窗口 | Context Window | 送入模型的历史消息上限（条数与字符预算）；超出部分按规则截断，关键线索沉淀为事实块。 |
+| 上下文窗口 | Context Window | 送入模型的历史消息上限（条数与字符预算）；超出部分按规则截断，关键线索沉淀为事实块。最新一条消息始终保留；保护带与窗口共享字符预算，可额外保留至多 5 条提及聚焦订单的消息。 |
 | 事实块 | Facts Block | 从被截断历史中确定性抽取的摘要（订单号名单、最近意图、截断条数），注入 system prompt 以保留关键上下文。 |
