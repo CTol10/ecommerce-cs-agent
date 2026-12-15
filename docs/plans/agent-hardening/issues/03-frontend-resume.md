@@ -1,6 +1,6 @@
 # Ticket 03 — 会话恢复（服务端最近会话 + URL 路由）
 
-- Status: `ready-for-agent`
+- Status: `ready-for-human`
 - Type: `task`
 - Blocked by: 02
 
@@ -57,3 +57,4 @@
   - 低：`/chat/:id` 非 404 失败时补「重试」入口；e2e 步骤标为 `AH-AC7` 以区别于首期 AC7。
   - Standards：抽 `queryCustomerID` 复用（`latest` 与 `orders`）；前端合并 `applyConversation`、删除纯转发的 `loadConversation`；补齐新增文件尾换行。
   - 判断性保留：repo 中三处相同 SELECT 列清单（沿用既有逐方法风格）、测试内匿名结构体解码（沿用既有风格）；`CLAUDE.md` 前端入口描述未含 `/chat/:id`，留待文档票统一修订。
+- 2026-12-15：PR [#24](https://github.com/CTol10/ecommerce-cs-agent/pull/24) 已创建（stacked on #23），测试与两轴 review 通过，置 `ready-for-human` 等待人工审批合并。
