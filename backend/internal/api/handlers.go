@@ -57,11 +57,19 @@ func (s *Server) handleListConversations(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"conversations": out})
 }
 
+// queryCustomerID 解析查询参数 customer_id；缺失或非法返回 false。
+func queryCustomerID(r *http.Request) (int64, bool) {
+	customerID, err := strconv.ParseInt(r.URL.Query().Get("customer_id"), 10, 64)
+	if err != nil || customerID <= 0 {
+		return 0, false
+	}
+	return customerID, true
+}
+
 // handleLatestConversation 返回顾客最近一次会话，供聊天页刷新/重开后恢复。
 func (s *Server) handleLatestConversation(w http.ResponseWriter, r *http.Request) {
-	raw := r.URL.Query().Get("customer_id")
-	customerID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || customerID <= 0 {
+	customerID, ok := queryCustomerID(r)
+	if !ok {
 		writeError(w, http.StatusBadRequest, "bad_request", "customer_id 必填")
 		return
 	}
@@ -100,9 +108,8 @@ func (s *Server) handleGetConversation(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOrders(w http.ResponseWriter, r *http.Request) {
-	raw := r.URL.Query().Get("customer_id")
-	customerID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || customerID <= 0 {
+	customerID, ok := queryCustomerID(r)
+	if !ok {
 		writeError(w, http.StatusBadRequest, "bad_request", "customer_id 必填")
 		return
 	}

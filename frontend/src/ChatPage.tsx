@@ -60,15 +60,11 @@ function toBubbles(messages: ApiMessage[]): Bubble[] {
   }))
 }
 
-async function loadConversation(id: number): Promise<ConversationView> {
-  return await getConversation(id)
-}
-
 /** 定位顾客最近会话；没有会话则新建（单店铺单线程，无多会话概念）。 */
 async function resumeConversation(customerId: number): Promise<ConversationView> {
   try {
     const latest = await getLatestConversation(customerId)
-    return await loadConversation(latest.id)
+    return await getConversation(latest.id)
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       const conversation = await createConversation(customerId)
@@ -89,29 +85,29 @@ export default function ChatPage({ initialConversationId }: ChatPageProps) {
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
   const bootedKeyRef = useRef('')
+  const switchSeqRef = useRef(0)
   const bottomRef = useRef<HTMLDivElement>(null)
   const chatRef = useRef<HTMLElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  // 首次进入与重试时解析会话；StrictMode 下同一 key 只执行一次，避免重复建会话。
+  function applyConversation(view: ConversationView) {
+    setSelectedId(view.conversation.customer_id)
+    storeCustomerId(view.conversation.customer_id)
+    setConversationId(view.conversation.id)
+    setMessages(toBubbles(view.messages))
+    replaceChatUrl(view.conversation.id)
+  }
+
+  // 首次进入与重试时解析会话。StrictMode 会重复执行 effect：key 守卫保证只启动一次，
+  // 且不取消已启动的引导（若第二轮取消第一轮，首屏将永远停在加载中）。
   useEffect(() => {
     const bootKey = `${initialConversationId ?? ''}:${reloadKey}`
     if (bootedKeyRef.current === bootKey) return
     bootedKeyRef.current = bootKey
-    let cancelled = false
-
-    const applyConversation = (view: ConversationView) => {
-      setSelectedId(view.conversation.customer_id)
-      storeCustomerId(view.conversation.customer_id)
-      setConversationId(view.conversation.id)
-      setMessages(toBubbles(view.messages))
-      replaceChatUrl(view.conversation.id)
-    }
 
     void (async () => {
       try {
         const list = await listCustomers()
-        if (cancelled) return
         setCustomers(list)
         setError('')
 
@@ -122,11 +118,8 @@ export default function ChatPage({ initialConversationId }: ChatPageProps) {
 
         if (initialConversationId != null) {
           try {
-            const view = await loadConversation(initialConversationId)
-            if (cancelled) return
-            applyConversation(view)
+            applyConversation(await getConversation(initialConversationId))
           } catch (err) {
-            if (cancelled) return
             if (err instanceof ApiError && err.status === 404) {
               // 会话不存在：回到落地页重新定位。
               window.location.replace('/')
@@ -140,21 +133,14 @@ export default function ChatPage({ initialConversationId }: ChatPageProps) {
           const customerId = stored != null && list.some((c) => c.id === stored) ? stored : list[0].id
           setSelectedId(customerId)
           storeCustomerId(customerId)
-          const view = await resumeConversation(customerId)
-          if (cancelled) return
-          applyConversation(view)
+          applyConversation(await resumeConversation(customerId))
         }
         setBooting(false)
       } catch (err) {
-        if (cancelled) return
         setError(messageOf(err, '加载顾客失败'))
         setBooting(false)
       }
     })()
-
-    return () => {
-      cancelled = true
-    }
   }, [initialConversationId, reloadKey])
 
   // 仅在用户已接近底部时自动滚动，避免打断向上翻阅。
@@ -236,6 +222,8 @@ export default function ChatPage({ initialConversationId }: ChatPageProps) {
 
   async function handleCustomerChange(nextId: number) {
     if (nextId === selectedId && conversationId != null) return
+    // 快速连续切换时只接受最后一次结果，避免旧响应覆盖新身份。
+    const seq = ++switchSeqRef.current
     setSelectedId(nextId)
     storeCustomerId(nextId)
     setMessages([])
@@ -243,10 +231,10 @@ export default function ChatPage({ initialConversationId }: ChatPageProps) {
     setError('')
     try {
       const view = await resumeConversation(nextId)
-      setConversationId(view.conversation.id)
-      setMessages(toBubbles(view.messages))
-      replaceChatUrl(view.conversation.id)
+      if (seq !== switchSeqRef.current) return
+      applyConversation(view)
     } catch (err) {
+      if (seq !== switchSeqRef.current) return
       setError(messageOf(err, '切换顾客失败'))
     }
   }
@@ -301,8 +289,24 @@ export default function ChatPage({ initialConversationId }: ChatPageProps) {
             </button>
           </div>
         )}
-        {!booting && customers.length > 0 && messages.length === 0 && (
+        {!booting && customers.length > 0 && messages.length === 0 && !error && (
           <p className="empty">正在为你接入客服…</p>
+        )}
+        {!booting && customers.length > 0 && conversationId == null && error && (
+          <div className="empty">
+            <p>无法加载会话。</p>
+            <button
+              type="button"
+              className="retry"
+              onClick={() => {
+                setBooting(true)
+                setError('')
+                setReloadKey((key) => key + 1)
+              }}
+            >
+              重试
+            </button>
+          </div>
         )}
         {messages.map((message, index) => (
           <div key={index} className={`bubble-row ${message.role}`}>

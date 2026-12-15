@@ -51,3 +51,9 @@
 - 分支：`feat/03-frontend-resume`（stacked on `feat/02-context-window`）。
 - 2026-12-14：Gate 2/3 人工确认通过，置 `ready-for-agent`。
 - 契约变更说明：新增 `/conversations/latest`，属 WORKFLOW「后端契约先行」，`docs/api.md` 随本票更新；不新增「新对话」按钮、不做会话侧边栏（设计上为单店铺单线程，见 spec §2.2/§3.3）。
+- 2026-12-15：独立两轴 review（Standards / Spec）完成，修复：
+  - 高危：StrictMode 下 `bootedKeyRef` + `cancelled` 会让首屏永远停在加载中——改为「守卫保证只启动一次、不取消已启动的引导」。
+  - 中：身份快速切换的响应竞态——加请求序号守卫，只接受最后一次结果。
+  - 低：`/chat/:id` 非 404 失败时补「重试」入口；e2e 步骤标为 `AH-AC7` 以区别于首期 AC7。
+  - Standards：抽 `queryCustomerID` 复用（`latest` 与 `orders`）；前端合并 `applyConversation`、删除纯转发的 `loadConversation`；补齐新增文件尾换行。
+  - 判断性保留：repo 中三处相同 SELECT 列清单（沿用既有逐方法风格）、测试内匿名结构体解码（沿用既有风格）；`CLAUDE.md` 前端入口描述未含 `/chat/:id`，留待文档票统一修订。
