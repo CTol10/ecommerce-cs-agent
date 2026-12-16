@@ -22,6 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **退款/资金/状态流转等核心逻辑必须 TDD 先行**（`/tdd`），不得用 `/implement` 跳过测试。
 - 遇到需求歧义、接口契约冲突、ticket 信息缺失、测试无法通过时必须**停止并反馈**，不得跳过门禁。
 - 最终 Merge 必须由人类批准，Agent 不得自行合并。
+- 修改 `AGENTS.md`（Agent 行为宪法）必须先有 ticket 并经人类确认；`WORKFLOW.md`、`docs/agents/`、`docs/feature-map/` 等流程/协作文档的变更不需要 ticket，直接走分支 + PR。
 - 违反已有 ADR 时必须显式标注 `Contradicts ADR-xxx`，禁止静默覆盖。
 
 ## 常用命令
@@ -84,11 +85,11 @@ DEEPSEEK_MODEL=deepseek-flash
 
 ### Issue tracker
 
-Issues and specs live as markdown files under `docs/plans/<feature>/`. 约定：`spec.md`；tickets 为 `issues/NN-<slug>.md`（从 `01` 起，一票一文件）；triage 状态写在文件顶部 `Status:` 行；讨论追加到 `## Comments`。详见 `docs/agents/issue-tracker.md`。
+Issues and specs live as markdown files under `docs/plans/<feature>/`（agent 可读的权威源），并**逐票发布为 GitHub Issue**（`spec`/`ticket` + triage 标签，本地回填 `Issue: #N`）。约定：`spec.md`；tickets 为 `issues/NN-<slug>.md`（从 `01` 起，一票一文件）；triage 状态写在文件顶部 `Status:` 行并同步为 GitHub 标签；讨论追加到 `## Comments`，GitHub 上的评审结论须回写本地。详见 `docs/agents/issue-tracker.md`。
 
 ### Triage labels
 
-五个规范角色 1:1 映射：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`。详见 `docs/agents/triage-labels.md`。
+五个规范角色 1:1 映射：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`，发布时同步为 GitHub Issue 标签。详见 `docs/agents/triage-labels.md`。
 
 ### Domain docs
 
