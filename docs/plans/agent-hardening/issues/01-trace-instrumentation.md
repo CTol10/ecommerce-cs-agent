@@ -55,3 +55,4 @@ cs-agent 首期（已落地，PR #19）；无新增前置。
   - trace 在顾客消息落库、聚焦订单解析成功后才开启；此前失败（会话/消息/目标查询失败）不产 trace，与 spec §4「校验通过 → 生成 trace」一致。
   - 留痕同步写入（本地 SQLite，3s 上限），保证 `Handle` 返回后立即可查；不引入异步队列。
 - 2026-12-14：PR [#22](https://github.com/CTol10/ecommerce-cs-agent/pull/22) 已创建，测试与两轴 review 通过，置 `ready-for-human` 等待人工审批合并。
+- 2026-12-16：PR #22 已由人类合并入 `main`，Phase 8 归档完成（见 `docs/feature-map/README.md` 归档记录）。

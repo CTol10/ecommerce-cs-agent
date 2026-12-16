@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 电商客服 Agent Demo：面向顾客的自主 LLM 客服，覆盖**询单**（订单/商品/退款政策查询）与**退款**（仅退款，含人工审批闭环）。后端 Go，前端 React，SQLite 持久化，DeepSeek API + mock 降级。
 
-这是一个 **spec-first** 仓库：需求先落 spec，再拆 ticket，最后才 Coding。当前仓库只有文档与工单，代码尚未脚手架化；实现顺序由 `docs/plans/cs-agent/issues/` 中的 `Blocked by:` 依赖决定（01 → 02 → 03 → … → 08）。
+这是一个 **spec-first** 仓库：需求先落 spec，再拆 ticket，最后才 Coding。需求文档在 `docs/plans/<feature>/`（`spec.md` + `issues/NN-*.md`），实现顺序由 ticket 的 `Blocked by:` 依赖决定；仓库已脚手架化（`backend/` + `frontend/`），功能检索见 `docs/feature-map/README.md`。
 
 ## 研发流程（强制，详见 `WORKFLOW.md`）
 
@@ -63,7 +63,7 @@ DEEPSEEK_MODEL=deepseek-flash
 - `internal/agent` — `LLMClient` 接口 + `DeepSeekClient`（OpenAI 兼容、function calling）与 `MockClient`（关键词→意图→工具→模板）。意图：`query_order` / `query_product` / `refund_policy` / `refund` / `chat`；编排查询与发起退款工具。
 - `internal/api` — chi 路由、CORS、统一错误结构、SSE 流式回复；对外契约以 `docs/api.md` 为准。
 
-前端（`frontend/`，Vite + React + TypeScript）：`/` 顾客聊天页（身份选择 + SSE 流式对话），`/console` 客服后台（会话、退款单审批）。
+前端（`frontend/`，Vite + React + TypeScript）：`/` 与 `/chat/:id` 顾客聊天页（身份选择 + SSE 流式对话 + 会话恢复），`/console` 客服后台（会话、退款单审批）。
 
 **前后端协作**：后端先输出 `docs/api.md` 契约，前端确认契约后才能依赖开发；契约变更须同步文档与实现。
 

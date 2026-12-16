@@ -54,3 +54,4 @@
   - 补测试：恰好 20 条边界、保护带字符预算、ORD-10010 不误命中、长会话非 paid 拒绝。
   - `promptBlock` 移入 `service.go` 与 prompt 模板同处；删除未使用的预算兜底分支。
 - 2026-12-15：PR [#23](https://github.com/CTol10/ecommerce-cs-agent/pull/23) 已创建（base `main`，01 已先合并），测试与两轴 review 通过，置 `ready-for-human` 等待人工审批合并。
+- 2026-12-16：PR #23 已由人类合并入 `main`，Phase 8 归档完成（见 `docs/feature-map/README.md` 归档记录）。
