@@ -47,3 +47,4 @@
 | 日期 | Feature | Ticket / PR | 变更 |
 |---|---|---|---|
 | 2026-12-14 | cs-agent | tickets 01–09 / PR #19 | 首期交付：询单 + 退款闭环（聚焦订单、人工审批）、SSE 流式、Mock/DeepSeek 降级 |
+| 2026-12-16 | agent-hardening | tickets 01–03 / PR #22–#24 | 二期加固：结构化 trace 留痕、上下文窗口 + 事实块、前端会话恢复（F06–F08） |

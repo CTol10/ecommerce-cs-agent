@@ -58,3 +58,4 @@
   - Standards：抽 `queryCustomerID` 复用（`latest` 与 `orders`）；前端合并 `applyConversation`、删除纯转发的 `loadConversation`；补齐新增文件尾换行。
   - 判断性保留：repo 中三处相同 SELECT 列清单（沿用既有逐方法风格）、测试内匿名结构体解码（沿用既有风格）；`CLAUDE.md` 前端入口描述未含 `/chat/:id`，留待文档票统一修订。
 - 2026-12-15：PR [#24](https://github.com/CTol10/ecommerce-cs-agent/pull/24) 已创建（stacked on #23），测试与两轴 review 通过，置 `ready-for-human` 等待人工审批合并。
+- 2026-12-16：PR #24 已由人类合并入 `main`（#23 合并后已 rebase 并改 base 为 `main`），Phase 8 归档完成；review 留项的 `CLAUDE.md` 前端入口描述已在归档 PR 统一修订。
