@@ -33,7 +33,7 @@ type traceMeta struct {
 // Run 串行执行场景集并返回评估报告。每个场景使用独立临时 SQLite，结束后清理，
 // 绝不触碰仓库内的 data.db。
 func Run(ctx context.Context, opts Options) (Report, error) {
-	if opts.Mode != ModeMock && opts.Mode != ModeLive {
+	if !opts.Mode.Valid() {
 		return Report{}, fmt.Errorf("eval: invalid mode %q", opts.Mode)
 	}
 	if opts.Mode == ModeLive && opts.Client == nil {
@@ -181,14 +181,7 @@ func runScenario(ctx context.Context, sc Scenario, mode Mode, liveClient agent.L
 			}
 		}
 
-		snap := TurnSnapshot{
-			Reply:       reply,
-			HandleError: turnRes.HandleError,
-			HasTrace:    turnRes.HasTrace,
-			TraceError:  turnRes.TraceError,
-			ToolCalls:   turnRes.ToolCalls,
-		}
-		turnRes.Assertions = EvaluateTurnAssertions(turn.Expect, snap)
+		turnRes.Assertions = EvaluateTurnAssertions(turn.Expect, turnRes)
 
 		if handleErr != nil && !turn.TolerateError {
 			turnRes.Assertions = append(turnRes.Assertions, AssertionResult{
@@ -212,7 +205,7 @@ func runScenario(ctx context.Context, sc Scenario, mode Mode, liveClient agent.L
 		res.Assertions = EvaluateStateAssertions(ctx, st, conv.ID, sc.ExpectState)
 	}
 
-	if scenarioFailed(res) {
+	if res.Failed() {
 		res.Status = StatusFailed
 	} else {
 		res.Status = StatusPassed
@@ -220,26 +213,10 @@ func runScenario(ctx context.Context, sc Scenario, mode Mode, liveClient agent.L
 	return finish(meta)
 }
 
-func scenarioFailed(res ScenarioResult) bool {
-	if res.Error != "" {
-		return true
-	}
-	for _, turn := range res.Turns {
-		for _, a := range turn.Assertions {
-			if !a.Passed {
-				return true
-			}
-		}
-	}
-	for _, a := range res.Assertions {
-		if !a.Passed {
-			return true
-		}
-	}
-	return false
-}
-
 func buildScenarioClient(mode Mode, liveClient agent.LLMClient, inject InjectKind) (agent.LLMClient, error) {
+	if inject != InjectNone && mode != ModeMock {
+		return nil, errors.New("eval: inject scenario must be mock-only")
+	}
 	base := liveClient
 	if mode == ModeMock {
 		base = agent.NewMockClient()

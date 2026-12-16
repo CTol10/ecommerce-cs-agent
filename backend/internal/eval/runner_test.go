@@ -414,6 +414,34 @@ func TestRunRejectsInvalidOptions(t *testing.T) {
 	}
 }
 
+func TestRunLiveRejectsInjectScenario(t *testing.T) {
+	client := &fakeLiveClient{reply: "不应被调用"}
+	sc := Scenario{
+		ID:         "live-inject",
+		Title:      "live 模式拒绝注入",
+		Category:   CategoryErrorPath,
+		CustomerID: 1,
+		Inject:     InjectLLMError,
+		Turns:      []Turn{{User: "你好", TolerateError: true}},
+	}
+	report, err := Run(context.Background(), Options{
+		Mode:      ModeLive,
+		Client:    client,
+		Scenarios: []Scenario{sc},
+		Now:       fixedNow,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if client.chats != 0 {
+		t.Fatalf("expected client not called, got %d", client.chats)
+	}
+	res := report.Scenarios[0]
+	if res.Status != StatusFailed || !strings.Contains(res.Error, "mock-only") {
+		t.Fatalf("expected mock-only failure, got %+v", res)
+	}
+}
+
 func TestRunUnknownCustomerFailsScenarioAndContinues(t *testing.T) {
 	scenarios := []Scenario{
 		{

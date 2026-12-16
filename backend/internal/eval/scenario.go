@@ -33,6 +33,11 @@ const (
 	ModeLive Mode = "live"
 )
 
+// Valid 判断模式是否为受支持的评估模式。
+func (m Mode) Valid() bool {
+	return m == ModeMock || m == ModeLive
+}
+
 // InjectKind 是 LLM 客户端错误注入类型。
 type InjectKind string
 
@@ -100,7 +105,7 @@ var scenarioIDPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // SupportsMode 判断场景是否支持给定模式；Modes 为空视为支持全部模式。
 func (s Scenario) SupportsMode(mode Mode) bool {
 	if len(s.Modes) == 0 {
-		return mode == ModeMock || mode == ModeLive
+		return mode.Valid()
 	}
 	for _, m := range s.Modes {
 		if m == mode {
@@ -180,8 +185,10 @@ func normalizeAndValidateScenario(sc *Scenario, seenIDs map[string]string, file 
 		problems = append(problems, fmt.Sprintf(format, args...))
 	}
 
-	if len(sc.Modes) == 0 {
+	if sc.Modes == nil {
 		sc.Modes = []Mode{ModeMock, ModeLive}
+	} else if len(sc.Modes) == 0 {
+		add("modes must not be empty")
 	}
 
 	switch {
@@ -211,7 +218,7 @@ func normalizeAndValidateScenario(sc *Scenario, seenIDs map[string]string, file 
 	modeSeen := make(map[Mode]bool, len(sc.Modes))
 	modesValid := true
 	for _, m := range sc.Modes {
-		if m != ModeMock && m != ModeLive {
+		if !m.Valid() {
 			add("mode %q is invalid", m)
 			modesValid = false
 			continue

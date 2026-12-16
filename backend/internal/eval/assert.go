@@ -39,17 +39,8 @@ type ToolCallRecord struct {
 	Args string `json:"args"`
 }
 
-// TurnSnapshot 评估轮级断言所需的单轮结果快照。
-type TurnSnapshot struct {
-	Reply       string
-	HandleError string
-	HasTrace    bool
-	TraceError  string
-	ToolCalls   []ToolCallRecord
-}
-
 // EvaluateTurnAssertions 评估一轮的确定性断言；expect 为 nil 时返回 nil。
-func EvaluateTurnAssertions(expect *Expect, snap TurnSnapshot) []AssertionResult {
+func EvaluateTurnAssertions(expect *Expect, turn TurnResult) []AssertionResult {
 	if expect == nil {
 		return nil
 	}
@@ -58,7 +49,7 @@ func EvaluateTurnAssertions(expect *Expect, snap TurnSnapshot) []AssertionResult
 	for _, tc := range expect.ToolsMustCall {
 		matched := false
 		var matchedCall ToolCallRecord
-		for _, call := range snap.ToolCalls {
+		for _, call := range turn.ToolCalls {
 			if call.Name == tc.Name && argsContainsMatch(call.Args, tc.ArgsContains) {
 				matched = true
 				matchedCall = call
@@ -69,9 +60,9 @@ func EvaluateTurnAssertions(expect *Expect, snap TurnSnapshot) []AssertionResult
 		if len(tc.ArgsContains) > 0 {
 			expected += " args_contains=" + marshalValue(tc.ArgsContains)
 		}
-		actual := formatToolCalls(snap.ToolCalls)
+		actual := formatToolCalls(turn.ToolCalls)
 		if matched {
-			actual = "已调用 " + matchedCall.Name + normalizeArgs(matchedCall.Args)
+			actual = "已调用 " + matchedCall.Name + argsOrDefault(matchedCall.Args)
 		}
 		results = append(results, AssertionResult{
 			Kind:     AssertToolsMustCall,
@@ -84,13 +75,13 @@ func EvaluateTurnAssertions(expect *Expect, snap TurnSnapshot) []AssertionResult
 
 	for _, name := range expect.ToolsMustNotCall {
 		called := false
-		for _, call := range snap.ToolCalls {
+		for _, call := range turn.ToolCalls {
 			if call.Name == name {
 				called = true
 				break
 			}
 		}
-		actual := formatToolCalls(snap.ToolCalls)
+		actual := formatToolCalls(turn.ToolCalls)
 		if !called {
 			actual = "未调用 " + name
 		}
@@ -103,14 +94,14 @@ func EvaluateTurnAssertions(expect *Expect, snap TurnSnapshot) []AssertionResult
 		})
 	}
 
-	lowerReply := strings.ToLower(snap.Reply)
+	lowerReply := strings.ToLower(turn.Reply)
 	for _, sub := range expect.ReplyContains {
 		matched := strings.Contains(lowerReply, strings.ToLower(sub))
 		results = append(results, AssertionResult{
 			Kind:     AssertReplyContains,
 			Target:   sub,
 			Expected: sub,
-			Actual:   snap.Reply,
+			Actual:   turn.Reply,
 			Passed:   matched,
 		})
 	}
@@ -120,7 +111,7 @@ func EvaluateTurnAssertions(expect *Expect, snap TurnSnapshot) []AssertionResult
 			Kind:     AssertReplyNotContains,
 			Target:   sub,
 			Expected: "不包含 " + sub,
-			Actual:   snap.Reply,
+			Actual:   turn.Reply,
 			Passed:   !matched,
 		})
 	}
@@ -133,12 +124,12 @@ func EvaluateTurnAssertions(expect *Expect, snap TurnSnapshot) []AssertionResult
 		}
 		actual := "无留痕"
 		passed := false
-		if snap.HasTrace {
+		if turn.HasTrace {
 			actual = "空"
-			if snap.TraceError != "" {
-				actual = snap.TraceError
+			if turn.TraceError != "" {
+				actual = turn.TraceError
 			}
-			passed = (snap.TraceError != "") == wantNonEmpty
+			passed = (turn.TraceError != "") == wantNonEmpty
 		}
 		results = append(results, AssertionResult{
 			Kind:     AssertTraceErrorNonempty,
@@ -224,38 +215,10 @@ func EvaluateStateAssertions(ctx context.Context, st StateReader, conversationID
 	if expect.Target != nil {
 		target, err := st.GetConversationTarget(ctx, conversationID)
 		if expect.Target.TargetOrderNo != nil {
-			expected := *expect.Target.TargetOrderNo
-			actual := target.OrderNo
-			passed := false
-			if err != nil {
-				actual = "查询失败: " + err.Error()
-			} else {
-				passed = actual == expected
-			}
-			results = append(results, AssertionResult{
-				Kind:     AssertExpectTarget,
-				Target:   "target_order_no",
-				Expected: displayTarget(expected),
-				Actual:   displayTarget(actual),
-				Passed:   passed,
-			})
+			results = append(results, targetAssertion("target_order_no", *expect.Target.TargetOrderNo, target.OrderNo, err))
 		}
 		if expect.Target.PendingOrderNo != nil {
-			expected := *expect.Target.PendingOrderNo
-			actual := target.PendingOrderNo
-			passed := false
-			if err != nil {
-				actual = "查询失败: " + err.Error()
-			} else {
-				passed = actual == expected
-			}
-			results = append(results, AssertionResult{
-				Kind:     AssertExpectTarget,
-				Target:   "pending_order_no",
-				Expected: displayTarget(expected),
-				Actual:   displayTarget(actual),
-				Passed:   passed,
-			})
+			results = append(results, targetAssertion("pending_order_no", *expect.Target.PendingOrderNo, target.PendingOrderNo, err))
 		}
 	}
 
@@ -274,17 +237,33 @@ func argsContainsMatch(callArgs string, wanted map[string]any) bool {
 	}
 	for key, want := range wanted {
 		got, ok := actual[key]
-		if !ok {
-			return false
-		}
-		if normalizeJSONValue(got) != normalizeJSONValue(want) {
+		if !ok || !jsonValueContains(got, want) {
 			return false
 		}
 	}
 	return true
 }
 
-func normalizeJSONValue(v any) string {
+// jsonValueContains 判断 want 是否是 got 的子集：对象递归比较键子集，其余按 JSON 值精确比较。
+func jsonValueContains(got, want any) bool {
+	wantMap, wantIsMap := want.(map[string]any)
+	if !wantIsMap {
+		return jsonValueKey(got) == jsonValueKey(want)
+	}
+	gotMap, gotIsMap := got.(map[string]any)
+	if !gotIsMap {
+		return false
+	}
+	for key, wantValue := range wantMap {
+		gotValue, ok := gotMap[key]
+		if !ok || !jsonValueContains(gotValue, wantValue) {
+			return false
+		}
+	}
+	return true
+}
+
+func jsonValueKey(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "null"
@@ -303,7 +282,7 @@ func marshalValue(v any) string {
 	return string(b)
 }
 
-func normalizeArgs(args string) string {
+func argsOrDefault(args string) string {
 	if strings.TrimSpace(args) == "" {
 		return "{}"
 	}
@@ -316,7 +295,7 @@ func formatToolCalls(calls []ToolCallRecord) string {
 	}
 	parts := make([]string, 0, len(calls))
 	for _, call := range calls {
-		parts = append(parts, call.Name+normalizeArgs(call.Args))
+		parts = append(parts, call.Name+argsOrDefault(call.Args))
 	}
 	return "已调用: " + strings.Join(parts, ", ")
 }
@@ -345,4 +324,23 @@ func displayTarget(value string) string {
 		return "（空）"
 	}
 	return value
+}
+
+func targetAssertion(field, expected, actual string, queryErr error) AssertionResult {
+	if queryErr != nil {
+		return AssertionResult{
+			Kind:     AssertExpectTarget,
+			Target:   field,
+			Expected: displayTarget(expected),
+			Actual:   "查询失败: " + queryErr.Error(),
+			Passed:   false,
+		}
+	}
+	return AssertionResult{
+		Kind:     AssertExpectTarget,
+		Target:   field,
+		Expected: displayTarget(expected),
+		Actual:   displayTarget(actual),
+		Passed:   actual == expected,
+	}
 }

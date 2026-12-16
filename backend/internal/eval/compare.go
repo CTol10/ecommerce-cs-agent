@@ -53,36 +53,42 @@ func Compare(base, head Report) (string, error) {
 	for _, h := range head.Scenarios {
 		old, ok := baseByID[h.ID]
 		if !ok {
-			added = append(added, fmt.Sprintf("- `%s`（%s）：%s", h.ID, orDash(h.Title), h.Status))
+			detail := string(h.Status)
+			if h.Status == StatusSkipped && h.SkipReason != "" {
+				detail += "（跳过原因：" + h.SkipReason + "）"
+			}
+			added = append(added, scenarioLine(h.ID, h.Title, detail))
 			continue
 		}
 		if old.Status == h.Status {
+			if old.Status == StatusSkipped && old.SkipReason != h.SkipReason {
+				skipped = append(skipped, scenarioLine(h.ID, h.Title,
+					fmt.Sprintf("跳过原因变化：%s → %s", orDash(old.SkipReason), orDash(h.SkipReason))))
+			}
 			continue
 		}
 		switch {
 		case old.Status == StatusPassed && h.Status == StatusFailed:
-			regressions = append(regressions,
-				fmt.Sprintf("- `%s`（%s）：%s", h.ID, orDash(h.Title), failedSummary(h)))
+			regressions = append(regressions, scenarioLine(h.ID, h.Title, failedSummary(h)))
 		case old.Status == StatusFailed && h.Status == StatusPassed:
-			fixes = append(fixes,
-				fmt.Sprintf("- `%s`（%s）：%s", h.ID, orDash(h.Title), failedSummary(old)))
+			fixes = append(fixes, scenarioLine(h.ID, h.Title, failedSummary(old)))
 		case old.Status == StatusSkipped || h.Status == StatusSkipped:
-			line := fmt.Sprintf("- `%s`（%s）：%s → %s", h.ID, orDash(h.Title), old.Status, h.Status)
+			detail := fmt.Sprintf("%s → %s", old.Status, h.Status)
 			reason := old.SkipReason
 			if reason == "" {
 				reason = h.SkipReason
 			}
 			if reason != "" {
-				line += "（跳过原因：" + reason + "）"
+				detail += "（跳过原因：" + reason + "）"
 			}
-			skipped = append(skipped, line)
+			skipped = append(skipped, scenarioLine(h.ID, h.Title, detail))
 		default:
-			others = append(others, fmt.Sprintf("- `%s`（%s）：%s → %s", h.ID, orDash(h.Title), old.Status, h.Status))
+			others = append(others, scenarioLine(h.ID, h.Title, fmt.Sprintf("%s → %s", old.Status, h.Status)))
 		}
 	}
 	for _, old := range base.Scenarios {
 		if _, ok := headByID[old.ID]; !ok {
-			removed = append(removed, fmt.Sprintf("- `%s`（%s）：%s", old.ID, orDash(old.Title), old.Status))
+			removed = append(removed, scenarioLine(old.ID, old.Title, string(old.Status)))
 		}
 	}
 
@@ -114,4 +120,8 @@ func failedSummary(sc ScenarioResult) string {
 		return formatAssertion(*a)
 	}
 	return "（无失败断言明细）"
+}
+
+func scenarioLine(id, title, detail string) string {
+	return fmt.Sprintf("- `%s`（%s）：%s", id, orDash(title), detail)
 }

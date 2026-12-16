@@ -25,7 +25,7 @@ func findAssertion(t *testing.T, results []AssertionResult, kind string) Asserti
 }
 
 func TestEvaluateTurnAssertionsToolCalls(t *testing.T) {
-	snap := TurnSnapshot{
+	snap := TurnResult{
 		Reply: "订单 ORD-1001 当前状态：已支付",
 		ToolCalls: []ToolCallRecord{
 			{Name: "set_refund_target", Args: `{"order_no":"ORD-1001"}`},
@@ -57,9 +57,33 @@ func TestEvaluateTurnAssertionsToolCalls(t *testing.T) {
 	t.Run("must call without args matches any args", func(t *testing.T) {
 		got := EvaluateTurnAssertions(&Expect{
 			ToolsMustCall: []ToolExpectation{{Name: "query_order"}},
-		}, TurnSnapshot{ToolCalls: []ToolCallRecord{{Name: "query_order", Args: `{}`}}})
+		}, TurnResult{ToolCalls: []ToolCallRecord{{Name: "query_order", Args: `{}`}}})
 		if len(got) != 1 || !got[0].Passed {
 			t.Fatalf("expected pass, got %+v", got)
+		}
+	})
+
+	t.Run("must call supports nested args subset", func(t *testing.T) {
+		call := TurnResult{ToolCalls: []ToolCallRecord{
+			{Name: "update", Args: `{"order":{"no":"ORD-1001","channel":"web"},"tags":["a","b"]}`},
+		}}
+		got := EvaluateTurnAssertions(&Expect{
+			ToolsMustCall: []ToolExpectation{{
+				Name:         "update",
+				ArgsContains: map[string]any{"order": map[string]any{"no": "ORD-1001"}},
+			}},
+		}, call)
+		if len(got) != 1 || !got[0].Passed {
+			t.Fatalf("expected nested subset match pass, got %+v", got)
+		}
+		got = EvaluateTurnAssertions(&Expect{
+			ToolsMustCall: []ToolExpectation{{
+				Name:         "update",
+				ArgsContains: map[string]any{"tags": []any{"a", "c"}},
+			}},
+		}, call)
+		if len(got) != 1 || got[0].Passed {
+			t.Fatalf("expected array exact mismatch fail, got %+v", got)
 		}
 	})
 
@@ -97,7 +121,7 @@ func TestEvaluateTurnAssertionsToolCalls(t *testing.T) {
 	t.Run("must call fails on invalid tool args json", func(t *testing.T) {
 		got := EvaluateTurnAssertions(&Expect{
 			ToolsMustCall: []ToolExpectation{{Name: "query_order", ArgsContains: map[string]any{"order_no": "ORD-1001"}}},
-		}, TurnSnapshot{ToolCalls: []ToolCallRecord{{Name: "query_order", Args: "not-json"}}})
+		}, TurnResult{ToolCalls: []ToolCallRecord{{Name: "query_order", Args: "not-json"}}})
 		if len(got) != 1 || got[0].Passed {
 			t.Fatalf("expected failure, got %+v", got)
 		}
@@ -119,7 +143,7 @@ func TestEvaluateTurnAssertionsToolCalls(t *testing.T) {
 }
 
 func TestEvaluateTurnAssertionsReplyRules(t *testing.T) {
-	snap := TurnSnapshot{Reply: "订单 ORD-1001 当前状态：已支付"}
+	snap := TurnResult{Reply: "订单 ORD-1001 当前状态：已支付"}
 
 	t.Run("reply contains case-insensitive", func(t *testing.T) {
 		got := EvaluateTurnAssertions(&Expect{ReplyContains: []string{"ord-1001", "已支付"}}, snap)
@@ -164,46 +188,46 @@ func TestEvaluateTurnAssertionsTraceError(t *testing.T) {
 	cases := []struct {
 		name     string
 		want     bool
-		snap     TurnSnapshot
+		snap     TurnResult
 		passed   bool
 		actualIn string
 	}{
 		{
 			name:   "expect non-empty with error passes",
 			want:   true,
-			snap:   TurnSnapshot{HasTrace: true, TraceError: "llm failed"},
+			snap:   TurnResult{HasTrace: true, TraceError: "llm failed"},
 			passed: true,
 		},
 		{
 			name:   "expect non-empty with empty error fails",
 			want:   true,
-			snap:   TurnSnapshot{HasTrace: true, TraceError: ""},
+			snap:   TurnResult{HasTrace: true, TraceError: ""},
 			passed: false,
 		},
 		{
 			name:     "expect non-empty without trace fails",
 			want:     true,
-			snap:     TurnSnapshot{HasTrace: false},
+			snap:     TurnResult{HasTrace: false},
 			passed:   false,
 			actualIn: "无留痕",
 		},
 		{
 			name:   "expect empty with no error passes",
 			want:   false,
-			snap:   TurnSnapshot{HasTrace: true, TraceError: ""},
+			snap:   TurnResult{HasTrace: true, TraceError: ""},
 			passed: true,
 		},
 		{
 			name:     "expect empty with error fails",
 			want:     false,
-			snap:     TurnSnapshot{HasTrace: true, TraceError: "stream broke"},
+			snap:     TurnResult{HasTrace: true, TraceError: "stream broke"},
 			passed:   false,
 			actualIn: "stream broke",
 		},
 		{
 			name:     "expect empty without trace fails",
 			want:     false,
-			snap:     TurnSnapshot{HasTrace: false},
+			snap:     TurnResult{HasTrace: false},
 			passed:   false,
 			actualIn: "无留痕",
 		},
@@ -229,7 +253,7 @@ func TestEvaluateTurnAssertionsTraceError(t *testing.T) {
 }
 
 func TestEvaluateTurnAssertionsNilExpect(t *testing.T) {
-	if got := EvaluateTurnAssertions(nil, TurnSnapshot{}); got != nil {
+	if got := EvaluateTurnAssertions(nil, TurnResult{}); got != nil {
 		t.Fatalf("expected nil for nil expect, got %+v", got)
 	}
 }

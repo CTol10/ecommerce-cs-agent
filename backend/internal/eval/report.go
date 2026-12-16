@@ -65,6 +65,11 @@ type TurnResult struct {
 	Assertions  []AssertionResult `json:"assertions,omitempty"`
 }
 
+// Failed 判断场景是否失败：存在场景级错误或任一失败断言。
+func (r ScenarioResult) Failed() bool {
+	return r.Error != "" || r.FirstFailedAssertion() != nil
+}
+
 // FirstFailedAssertion 返回该场景首条失败断言（先轮级后场景级）；全部通过返回 nil。
 func (r ScenarioResult) FirstFailedAssertion() *AssertionResult {
 	for i := range r.Turns {
@@ -92,7 +97,7 @@ type ReportPaths struct {
 
 // ReportBaseName 返回报告文件名（不含扩展名）：<UTC yyyymmddTHHMMSSZ>-<mode>。
 func ReportBaseName(report Report) (string, error) {
-	if report.Mode != ModeMock && report.Mode != ModeLive {
+	if !report.Mode.Valid() {
 		return "", fmt.Errorf("eval: invalid report mode %q", report.Mode)
 	}
 	t, err := time.Parse(time.RFC3339, report.RunAt)

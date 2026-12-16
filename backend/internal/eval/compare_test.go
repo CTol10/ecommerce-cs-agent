@@ -135,6 +135,27 @@ func TestCompareAddedRemovedAndSkipChanges(t *testing.T) {
 	}
 }
 
+func TestCompareSkipReasonChanges(t *testing.T) {
+	baseSkipped := statusScenario("still-skipped", StatusSkipped)
+	baseSkipped.SkipReason = "旧原因"
+	headSkipped := statusScenario("still-skipped", StatusSkipped)
+	headSkipped.SkipReason = "新原因"
+	addedSkipped := statusScenario("new-skipped", StatusSkipped)
+	addedSkipped.SkipReason = "仅 mock"
+
+	base := testReport(ModeMock, "mock", "fp", baseSkipped)
+	head := testReport(ModeMock, "mock", "fp", headSkipped, addedSkipped)
+	out, err := Compare(base, head)
+	if err != nil {
+		t.Fatalf("Compare: %v", err)
+	}
+	for _, want := range []string{"跳过变化", "still-skipped", "旧原因 → 新原因", "新增场景", "new-skipped", "仅 mock"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in output:\n%s", want, out)
+		}
+	}
+}
+
 func TestCompareOtherStatusChange(t *testing.T) {
 	base := testReport(ModeMock, "mock", "fp", statusScenario("weird-one", StatusPassed))
 	head := testReport(ModeMock, "mock", "fp", statusScenario("weird-one", "unknown"))

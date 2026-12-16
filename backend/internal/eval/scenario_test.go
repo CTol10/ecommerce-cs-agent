@@ -200,6 +200,12 @@ func TestLoadScenariosRejectsInvalidData(t *testing.T) {
 			want:    "mode",
 		},
 		{
+			name:    "explicit empty modes",
+			files:   map[string]string{"scenarios/bad.json": `{"id":"bad-scn","title":"t","category":"inquiry","modes":[],"customer_id":1,"turns":[{"user":"hi"}]}`},
+			pattern: "scenarios/*.json",
+			want:    "modes",
+		},
+		{
 			name:    "non-positive customer_id",
 			files:   map[string]string{"scenarios/bad.json": `{"id":"bad-scn","title":"t","category":"inquiry","customer_id":0,"turns":[{"user":"hi"}]}`},
 			pattern: "scenarios/*.json",
