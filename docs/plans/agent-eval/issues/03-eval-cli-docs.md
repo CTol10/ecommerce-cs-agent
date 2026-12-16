@@ -1,7 +1,7 @@
 # Ticket 03 — CLI 入口、基线报告与文档
 
 - Issue: #30
-- Status: `ready-for-human`
+- Status: `ready-for-agent`
 - Type: `task`
 - Blocked by: 02
 
@@ -44,4 +44,4 @@
 ## Comments
 
 - 分支：待建（基于 ticket 02 分支或 main，见前序 ticket 合并后调整）。
-- 2026-12-16：Gate 3 待人工确认（tickets 已拆分并发布为 issue）。
+- 2026-12-16：Gate 2/3 人工确认通过，置 `ready-for-agent`。

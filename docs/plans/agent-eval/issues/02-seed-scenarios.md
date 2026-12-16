@@ -1,7 +1,7 @@
 # Ticket 02 — 种子评估场景集
 
 - Issue: #29
-- Status: `ready-for-human`
+- Status: `ready-for-agent`
 - Type: `task`
 - Blocked by: 01
 
@@ -44,4 +44,4 @@
 ## Comments
 
 - 分支：待建（基于 ticket 01 分支或 main，见 ticket 01 合并后调整）。
-- 2026-12-16：Gate 3 待人工确认（tickets 已拆分并发布为 issue）。
+- 2026-12-16：Gate 2/3 人工确认通过，置 `ready-for-agent`。
