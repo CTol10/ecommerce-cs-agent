@@ -1,7 +1,7 @@
 # Ticket 01 — 评估内核（场景模型、执行器、断言与报告）
 
 - Issue: #28
-- Status: `ready-for-agent`
+- Status: `ready-for-human`
 - Type: `task`
 - Blocked by: —
 
@@ -46,5 +46,6 @@
 
 ## Comments
 
-- 分支：待建（首个 ticket 为 `feat/01-eval-core`，base `main`）。
+- 分支：`feat/01-eval-core`（基于 `docs/agent-eval-spec`，stacked on 文档 PR #31；#31 合并后 rebase 并将 base 调整为 `main`）。
 - 2026-12-16：Gate 2/3 人工确认通过，置 `ready-for-agent`，开分支 Coding。
+- 2026-12-16：实现完成并提交双轴 review；测试 `go test ./...` / `go vet ./...` / `gofmt` 全通过，复审 Gate 5 通过。PR #32：https://github.com/CTol10/ecommerce-cs-agent/pull/32 。置 `ready-for-human` 待人工审批 Merge。
