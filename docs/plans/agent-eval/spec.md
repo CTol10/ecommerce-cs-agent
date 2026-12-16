@@ -2,7 +2,7 @@
 
 - Feature：`agent-eval`
 - Issue：#27
-- 状态：`ready-for-human`（Gate 1 需求澄清已于 2026-12-16 人工确认；待 Gate 2 确认）
+- 状态：`ready-for-human`（Gate 1/2 已于 2026-12-16 人工确认；tickets 已拆分并发布，待 Gate 3 确认）
 - 创建日期：2026-12-16
 
 ## 1. 需求背景与目标
