@@ -116,6 +116,11 @@ npm run build
 | 8 | AC4 负分支 | `[聊天页]` 选择「张小满」，发送 `我要退款 ORD-1002 不想要` | 回复说明订单已发货、仅已支付且未发货订单支持仅退款；后台无新退款单 |
 | 9 | AC7 | 全流程在未配置 key 的情况下完成 | 后端日志为 `LLM: mock mode`；无 DeepSeek 网络请求 |
 | 10 | AC10 | 上述 UI 操作与 API 响应一致，前端构建通过 | 无契约错误；`npm run build` 成功 |
+| 11 | AH-AC7 | 聊天页刷新（步骤 1 之后） | 历史气泡（含聚焦订单相关信息）恢复，URL 保持在 `/chat/<id>`，不产生新会话（`GET /api/conversations` 条数不变） |
+| 12 | AH-AC7 | 浏览器直接访问 `/chat/<id>`（id 取自步骤 11 的 URL） | 正确渲染该会话，顾客选择器切到会话所属顾客；访问 `/chat/999999` 时回到 `/` 并重建/定位最近会话 |
+| 13 | AH-AC7 | 切换到另一位顾客再切回 | 分别定位各自最近会话并更新 URL 为 `/chat/<id>`；`localStorage` 仅保存 `cs-agent.customerId` |
+
+> 步骤 11–13 对应二期 agent-hardening spec 的 AC7（会话恢复），与首期 AC7（Mock 全流程）区分，故标为 `AH-AC7`。
 
 ## 七、AC 核对表
 

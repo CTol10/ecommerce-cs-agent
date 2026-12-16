@@ -1,7 +1,7 @@
 # Spec：Agent 运行时加固（cs-agent 二期）
 
 - Feature：`agent-hardening`
-- 状态：`ready-for-agent`（Gate 2/3 已于 2026-12-14 人工确认）
+- 状态：`ready-for-human`（Gate 2/3 已于 2026-12-14 人工确认；三个 ticket 均已实现并提 PR，等待人工合并）
 - 创建日期：2026-12-14
 
 ## 1. 需求背景与目标
