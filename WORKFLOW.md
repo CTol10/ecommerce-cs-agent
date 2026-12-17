@@ -52,13 +52,14 @@ Coding 前必须同时满足，任一缺失即禁止 Coding：对应 spec 已创
 
 ### Phase 7：推送、PR 与交付
 
-Review 通过后必须交付「可审查的远端分支 + PR」：
+Review 通过后必须交付「可审查的远端分支 + PR」，按以下步骤顺序执行，不得跳步：
 
-1. 提交实现与 ticket 更新到 feature 分支，`git push -u origin <feature-branch>`；推送失败停止并反馈。
-2. 创建 PR：base 首个 ticket 为 `main`，其余为上一 ticket 分支（stacked，上游合并后 rebase 并调整 base；`Closes #N` 留到最终落入 `main` 后确认关闭）。正文含实现内容、关联 issue（`Part of #<spec>`、`Closes #<ticket>`）、测试与 Review 结果、遗留问题、回滚方式。
-3. PR 链接回填本地 ticket `## Comments`，状态置 `ready-for-human`；在 ticket issue 评论链接并同步标签。
-4. 同步 CI 结果；功能文档与 README 索引随 PR 提交（无需变更时在 PR 注明）。
-5. 人类审查批准后 Merge -> 更新 ticket 交付 -> 归档 Feature Map -> `/handoff` 总结，下个需求开新会话（一需求一窗口）。
+1. **Commit**：先运行 `git status` 与 `git diff` 自查，确认仅包含当前 ticket 的文件后执行 `git commit`，将实现、测试与 ticket 更新提交到当前 feature 分支；再用 `git log -1` 确认提交已生成、`git status --short` 确认工作区干净（无未提交改动）。**未生成 commit 不得进入推送或创建 PR。**
+2. 推送：`git push -u origin <feature-branch>`；推送失败停止并反馈。
+3. 创建 PR：base 首个 ticket 为 `main`，其余为上一 ticket 分支（stacked，上游合并后 rebase 并调整 base；`Closes #N` 留到最终落入 `main` 后确认关闭）。正文含实现内容、关联 issue（`Part of #<spec>`、`Closes #<ticket>`）、测试与 Review 结果、遗留问题、回滚方式。
+4. PR 链接回填本地 ticket `## Comments`，状态置 `ready-for-human`；在 ticket issue 评论链接并同步标签。
+5. 同步 CI 结果；功能文档与 README 索引随 PR 提交（无需变更时在 PR 注明）。
+6. 人类审查批准后 Merge -> 更新 ticket 交付 -> 归档 Feature Map -> `/handoff` 总结，下个需求开新会话（一需求一窗口）。
 
 **最终 Merge 必须由人类审批；强推、改写已推送历史、直接推 `main` 等危险操作见 `AGENTS.md`，默认先请求批准。**
 
